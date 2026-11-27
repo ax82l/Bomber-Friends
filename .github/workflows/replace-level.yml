@@ -1,0 +1,66 @@
+name: Replace level test
+
+on:
+  workflow_dispatch:
+    inputs:
+      level_path:
+        description: Level file path inside assets
+        default: mapfilesworld1/test1/1.json
+
+permissions:
+  contents: write
+
+env:
+  LEVEL: ${{ inputs.level_path }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the repo files
+        uses: actions/checkout@v4
+
+      - name: Download the APK from the release tagged v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v1 --repo "${{ github.repository }}" --pattern "*.apk" -O game.apk
+
+      - name: Make the custom version of the level
+        run: |
+          mkdir -p work/orig work/new
+          unzip -q -o game.apk "assets/$LEVEL" -d work/orig || { echo "Level not found in the APK. Available levels:"; unzip -l game.apk | grep "assets/mapfiles" | head -40; exit 1; }
+          python3 patch_level.py "work/orig/assets/$LEVEL" "work/new/assets/$LEVEL"
+
+      - name: Put the level inside the APK
+        run: |
+          cp game.apk mod.apk
+          zip -q -d mod.apk "META-INF/*" || true
+          (cd work/new && zip -q ../../mod.apk "assets/$LEVEL")
+
+      - name: Create the test signing key if missing
+        run: |
+          if [ ! -f debug.keystore ]; then keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias test -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Test"; fi
+
+      - name: Save the key in the repo (first run only)
+        run: |
+          if [ -n "$(git status --porcelain debug.keystore)" ]; then git config user.name github-actions; git config user.email actions@github.com; git add debug.keystore; git commit -m "add test signing key"; git push; fi
+
+      - name: Align and sign
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/zipalign -p -f 4 mod.apk aligned.apk
+          $BT/apksigner sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android --out BomberFriends-test.apk aligned.apk
+          $BT/apksigner verify BomberFriends-test.apk
+          ls -l BomberFriends-test.apk
+
+      - name: Upload the modified APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-apk
+          path: BomberFriends-test.apk
+
+      - name: Upload the original and custom level files
+        uses: actions/upload-artifact@v4
+        with:
+          name: level-files
+          path: work
