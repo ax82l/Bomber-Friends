@@ -43,7 +43,14 @@ jobs:
 
       - name: Decompile to Java with jadx
         run: ./jadx/bin/jadx -d jadx_out --show-bad-code game.apk || true
-
+      - name: Peek at data files
+        run: 
+          echo "=== non-media assets ==="
+          unzip -l game.apk | grep " assets/" | grep -viE "\.(png|jpg|jpeg|ogg|mp3|wav|webp)$" | head -150
+          echo "=== 21.json start ==="
+          head -c 1500 apktool_out/assets/21.json; echo
+          echo "=== first bytes of 0TBfQjO0rcQGiAL2 ==="
+          head -c 64 apktool_out/assets/0TBfQjO0rcQGiAL2 | od -An -tx1
       - name: Upload results
         uses: actions/upload-artifact@v4
         with:
