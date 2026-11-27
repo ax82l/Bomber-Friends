@@ -20,7 +20,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download apk --repo "${{ github.repository }}" --pattern "*.apk" -O game.apk
+          gh release download v1 --repo "${{ github.repository }}" --pattern "*.apk" -O game.apk
           ls -lh game.apk
 
       - name: Detect the game engine
