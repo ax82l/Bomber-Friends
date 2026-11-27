@@ -1,0 +1,54 @@
+name: Decompile APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  decompile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download the APK from the release tagged "apk"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download apk --repo "${{ github.repository }}" --pattern "*.apk" -O game.apk
+          ls -lh game.apk
+
+      - name: Detect the game engine
+        run: |
+          echo "=== Native libraries ===" | tee engine.txt
+          unzip -l game.apk | grep -E "\.so$" | tee -a engine.txt || true
+          echo "=== Engine hints ===" | tee -a engine.txt
+          unzip -l game.apk | grep -E "libil2cpp|libunity|libgdx|libgodot|libmain\.so|assets/bin/Data|global-metadata" | tee -a engine.txt || echo "no known engine hints" | tee -a engine.txt
+          echo "=== Top-level assets ===" | tee -a engine.txt
+          unzip -l game.apk | grep " assets/" | head -100 | tee -a engine.txt || true
+
+      - name: Download tools (apktool and jadx)
+        run: |
+          wget -q https://bitbucket.org/iBotPeaches/apktool/downloads/apktool_2.9.3.jar -O apktool.jar
+          wget -q https://github.com/skylot/jadx/releases/download/v1.5.0/jadx-1.5.0.zip -O jadx.zip
+          unzip -q jadx.zip -d jadx
+
+      - name: Unpack resources and smali with apktool
+        run: java -jar apktool.jar d game.apk -o apktool_out -f
+
+      - name: Decompile to Java with jadx
+        run: ./jadx/bin/jadx -d jadx_out --show-bad-code game.apk || true
+
+      - name: Upload results
+        uses: actions/upload-artifact@v4
+        with:
+          name: decompile-results
+          path: |
+            engine.txt
+            apktool_out
+            jadx_out
