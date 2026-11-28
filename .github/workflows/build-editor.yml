@@ -1,0 +1,72 @@
+name: Build editor
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the repo files
+        uses: actions/checkout@v4
+
+      - name: Download the original APK from the release tagged v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v1 --repo "${{ github.repository }}" --pattern "*.apk" -O game.apk
+
+      - name: Build libbfeditor.so for ARM 32-bit
+        run: |
+          CXX=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi21-clang++
+          $CXX -shared -fPIC -O2 -std=c++17 -fvisibility=hidden -static-libstdc++ -Wl,--build-id=none -o libbfeditor.so bfeditor.cpp -llog -ldl
+          ls -l libbfeditor.so
+          readelf -d libbfeditor.so | grep -E "NEEDED|SONAME" || true
+
+      - name: Add our library as a dependency of libMyGame.so
+        run: |
+          pip install lief
+          mkdir -p apk_libs/lib/armeabi-v7a
+          unzip -q -o game.apk "lib/armeabi-v7a/libMyGame.so" -d apk_libs
+          python3 inject.py apk_libs/lib/armeabi-v7a/libMyGame.so libbfeditor.so patched.so
+          mv patched.so apk_libs/lib/armeabi-v7a/libMyGame.so
+          cp libbfeditor.so apk_libs/lib/armeabi-v7a/libbfeditor.so
+          echo "--- dependencies of the patched libMyGame.so ---"
+          readelf -d apk_libs/lib/armeabi-v7a/libMyGame.so | grep NEEDED
+
+      - name: Put both libraries inside the APK
+        run: |
+          cp game.apk mod.apk
+          zip -q -d mod.apk "META-INF/*" || true
+          (cd apk_libs && zip -0 -q ../mod.apk lib/armeabi-v7a/libMyGame.so lib/armeabi-v7a/libbfeditor.so)
+
+      - name: Create the test signing key if missing
+        run: |
+          if [ ! -f debug.keystore ]; then keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias test -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Test"; fi
+
+      - name: Save the key in the repo (first run only)
+        run: |
+          if [ -n "$(git status --porcelain debug.keystore)" ]; then git config user.name github-actions; git config user.email actions@github.com; git add debug.keystore; git commit -m "add test signing key"; git push; fi
+
+      - name: Align and sign
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/zipalign -p -f 4 mod.apk aligned.apk
+          $BT/apksigner sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android --out BomberFriends-editor.apk aligned.apk
+          $BT/apksigner verify BomberFriends-editor.apk
+          ls -l BomberFriends-editor.apk
+
+      - name: Publish the APK as a release (easier to download)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view build-latest --repo "${{ github.repository }}" >/dev/null 2>&1 || gh release create build-latest --repo "${{ github.repository }}" --title "Latest build" --notes "Built by the Build editor workflow"
+          gh release upload build-latest BomberFriends-editor.apk --repo "${{ github.repository }}" --clobber
+
+      - name: Upload the small libraries as an artifact too
+        uses: actions/upload-artifact@v4
+        with:
+          name: libs
+          path: apk_libs/lib
