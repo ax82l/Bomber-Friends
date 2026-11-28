@@ -1,0 +1,29 @@
+name: Extract textures
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the APK from the release tagged v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v1 --repo "${{ github.repository }}" --pattern "*.apk" -O game.apk
+
+      - name: Extract the tile, item and background textures
+        run: |
+          mkdir -p out
+          unzip -q -o game.apk "assets/tiles/*" "assets/newtiles/sp/*" "assets/newtiles/special/*" "assets/newtiles/errortile.png" "assets/newtiles/*/1_*" "assets/newtiles/*/2_*" "assets/levels/items/*" "assets/monsters/ikonit/*" "assets/singleplay/*" "assets/bg/bg_grasslands.jpg" "assets/bg/bg_desert.jpg" -d out || true
+          du -sh out
+          find out -type f | wc -l
+
+      - name: Upload the textures
+        uses: actions/upload-artifact@v4
+        with:
+          name: textures
+          path: out
