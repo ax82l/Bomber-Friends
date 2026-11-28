@@ -5,6 +5,7 @@
 #include "bfcore.h"
 #include "bfed_view.h"
 #include "bfed_undo.h"
+#include "bfed_tex.h"
 
 // ======================================================================
 //                              THE EDITOR
@@ -12,9 +13,9 @@
 namespace ed {
 
 enum { ACT_CLEAR = 10, ACT_LOAD, ACT_MODE, ACT_SAVE, ACT_RESTORE, ACT_ERASER, ACT_PGUP, ACT_PGDN,
-       ACT_PANPAINT = 20, ACT_UNDO, ACT_REDO, ACT_FIT, ACT_ZOUT, ACT_ZIN, ACT_GRID, ACT_LAY = 40 /* 40..44 */, ACT_PAL = 100 };
+       ACT_PANPAINT = 20, ACT_UNDO, ACT_REDO, ACT_FIT, ACT_ZOUT, ACT_ZIN, ACT_GRID, ACT_THEME, ACT_LAY = 40 /* 40..44 */, ACT_PAL = 100 };
 struct Btn { float x, y, w, h; int id; };
-struct Def { int gid; std::string set, sub, base; };
+struct Def { int gid; std::string set, sub, base; float dw = 0, dh = 0; };  // dw/dh = dev size (imagewidth/imageheight of the level's tileset)
 
 static const char* LN[5] = {"ground", "tiles", "monsters", "extras_and_items", "tags"};
 static const char* SEG[10] = {"abcdef", "bc", "abdeg", "abcdg", "bcfg", "acdfg", "acdefg", "abc", "abcdefg", "abcdfg"};
@@ -155,58 +156,208 @@ static void update_mode_ui() {
     set_label(ACT_PANPAINT, panMode ? "PAN" : "PAINT");
 }
 
-// ---- tile visuals (sprite from the game's own textures if possible, colored square otherwise) ----
-static int texMode = -1;  // learned once: 0 = sprite frame, 1 = image file, 2 = none
-static void* try_sprite(const Def& d) {
-    if (A.sfcInst && A.frameByName && A.spriteCreateFrame) {
-        void* sfc = A.sfcInst();
-        if (sfc) {
-            const std::string names[2] = {d.base + ".png", d.base};
-            for (int i = 0; i < 2; i++)
-                if (A.frameByName(sfc, names[i])) { if (texMode < 0) { texMode = 0; blog("[ED] tile textures come from sprite frames (%s)", names[i].c_str()); } return A.spriteCreateFrame(names[i]); }
+// ---- texture map + tile visuals ----
+// Pictures come ONLY from texture_map.json (B's map). Rule R1: every tile is drawn at its dev size, bottom-left corner on the cell's bottom-left corner.
+// Anything without a (resolvable, existing) texture becomes a coloured marker with a 2-letter label.
+static edt::TexMap tex;
+static int themeI = 0;
+static std::string curThemeId;
+static std::map<std::string, char> fileCache;   // path -> exists? (asked once per path per session)
+static void* bgNode = nullptr;
+static int labelBudget = 0;                     // max marker labels per map build (each label is a texture)
+static std::vector<void*> themeNodes;
+static void* infoPlate = nullptr;
+static void* infoText = nullptr;
+
+static std::string slurp(const std::string& p) {
+    std::ifstream f(p, std::ios::binary);
+    std::stringstream ss;
+    ss << f.rdbuf();
+    return ss.str();
+}
+static const edt::Theme* cur_theme() { return (themeI >= 0 && themeI < (int)tex.themes.size()) ? &tex.themes[(size_t)themeI] : nullptr; }
+// priority: <files>/editor/texture_map.json (the human can swap it without rebuilding), then the APK's texture_map.json, else none.
+// A source that is missing or unusable (bad JSON) is skipped and the next one is tried.
+static void load_texture_map() {
+    tex = edt::TexMap();
+    std::vector<std::pair<std::string, std::string>> srcs;   // name, text
+    std::string p = g_filesDir + "texture_map.json";
+    if (file_exists(p)) srcs.push_back({"files/editor", slurp(p)});
+    if (A.fuInst && A.fuIsExist && A.fuGetString) {
+        void* fu = A.fuInst();
+        if (fu && A.fuIsExist(fu, "texture_map.json")) srcs.push_back({"apk", A.fuGetString(fu, "texture_map.json")});
+    }
+    for (auto& sr : srcs) {
+        std::string err;
+        edt::TexMap m;
+        if (sr.second.empty() || !edt::parse(sr.second, m, err)) { blog("[ED] texture_map.json (%s) unusable: %s", sr.first.c_str(), sr.second.empty() ? "empty" : err.c_str()); continue; }
+        tex = std::move(m);
+        themeI = 0;
+        for (size_t i = 0; i < tex.themes.size(); i++) if (tex.themes[i].id == curThemeId) themeI = (int)i;
+        if (!tex.themes.empty()) curThemeId = tex.themes[(size_t)themeI].id;
+        blog("[ED] texture_map.json from %s: %zu tiles, %zu themes", sr.first.c_str(), tex.e.size(), tex.themes.size());
+        return;
+    }
+    blog("[ED] no usable texture_map.json -> coloured squares");
+}
+static bool file_ok(const std::string& p) {
+    auto it = fileCache.find(p);
+    if (it != fileCache.end()) return it->second != 0;
+    bool ok = false;
+    if (A.fuInst && A.fuIsExist) { void* fu = A.fuInst(); ok = fu && A.fuIsExist(fu, p); }
+    fileCache[p] = ok ? 1 : 0;
+    return ok;
+}
+struct Resolved { const edt::Entry* e = nullptr; std::string path; };
+static bool resolve_tex(const Def& d, Resolved& r) {
+    if (!tex.loaded) return false;
+    auto it = tex.e.find(d.set + "/" + d.base);
+    if (it == tex.e.end()) return false;
+    std::string p = edt::resolve_path(it->second, cur_theme());
+    if (p.empty() || !file_ok(p)) return false;   // never create a sprite for a missing file
+    r.e = &it->second; r.path = p;
+    return true;
+}
+static void* new_sprite(const Resolved& r) {
+    if (r.e->hasSrc) {
+        if (!A.spriteCreateRect) return nullptr;   // without the Rect variant a sub-rectangle cannot be drawn correctly
+        Rect rc = {r.e->src[0], r.e->src[1], r.e->src[2], r.e->src[3]};
+        return A.spriteCreateRect(r.path, rc);
+    }
+    return A.spriteCreate ? A.spriteCreate(r.path) : nullptr;
+}
+static void set_scale_xy(void* sp, float sx, float sy) {
+    if (A.spSetScale2) A.spSetScale2(sp, sx, sy);
+    else if (A.spSetScale) A.spSetScale(sp, std::min(sx, sy));   // UNVERIFIED fallback: uniform
+    else if (A.setScale) A.setScale(sp, std::min(sx, sy));
+}
+// Sprite anchor is its centre, so "bottom-left corner at (x,y), size w x h" == centre at (x+w/2, y+h/2) with scale w/content, h/content
+static void place_sprite(void* sp, void* parent, float x, float y, float w, float h, int z) {
+    float cw = 0, ch = 0;
+    if (A.getContentSize) { const Size& cs = A.getContentSize(sp); cw = cs.w; ch = cs.h; }
+    if (cw >= 1.f && ch >= 1.f) set_scale_xy(sp, w / cw, h / ch);
+    SetPos sposf = A.spSetPos ? A.spSetPos : A.setPos;
+    Vec2 p = {x + w / 2, y + h / 2};
+    sposf(sp, p);
+    A.addChild(parent, sp, z);
+}
+static void* container(void* parent, float x, float y, int z) {
+    Color4B clear = {0, 0, 0, 0};
+    void* n = A.lcCreate(clear, 1.f, 1.f);
+    if (!n) return nullptr;
+    Vec2 p = {x, y};
+    A.setPos(n, p);
+    A.addChild(parent, n, z);
+    return n;
+}
+// number badge for tag1..tag30 (7-segment digits on a coloured plate; needs no text)
+static void* make_badge(void* parent, int n, float x, float y, float S, int z) {
+    void* c = container(parent, x, y, z);
+    if (!c) return nullptr;
+    edt::Rgb pc = edt::tag_color(n);
+    float in = S * 0.14f;
+    rect(c, in, in, S - 2 * in, S - 2 * in, {pc.r, pc.g, pc.b, 255}, 0);
+    std::string s = std::to_string(n);
+    float h = S * 0.4f, step = h * 0.83f, total = h * 0.55f + (float)(s.size() - 1) * step;
+    std::vector<void*> tmp;
+    for (size_t i = 0; i < s.size(); i++) digit(tmp, c, s[i] - '0', (S - total) / 2 + (float)i * step, (S - h) / 2, h, C_WHITE, 1);
+    return c;
+}
+// coloured marker (+ 2-letter label) for a tile without a texture
+static void* make_marker(void* parent, const Def* d, float x, float y, float w, float h, int z, bool lbl) {
+    void* c = container(parent, x, y, z);
+    if (!c) return nullptr;
+    Color4B col = C_PANEL;
+    std::string lab;
+    if (d) { edt::Rgb r = edt::marker_color(d->set, d->base); col = {r.r, r.g, r.b, 255}; lab = edt::marker_label(d->base); }
+    rect(c, 0, 0, w, h, col, 0);
+    if (lbl && !lab.empty()) text(c, lab, w / 2, h / 2, std::min(26.f, h * 0.45f), 1);
+    return c;
+}
+// a map cell (rule R1). Returns ONE node (a sprite, or a container for repeat / badge / marker); nullptr only if the engine failed.
+static void* make_cell_tile(void* parent, const Def* d, int c, int r) {
+    if (!parent) return nullptr;
+    int z = edt::row_z(r);
+    if (!d) { edt::Box b = edt::tile_box(c, r, GH, 58, 58); return make_marker(parent, nullptr, b.x + 3, b.y + 3, 58, 58, z, false); }
+    int tn = edt::tag_number(d->base);
+    if (d->set == "tags" && tn >= 0) { edt::Box b = edt::tile_box(c, r, GH, edv::CELLU, edv::CELLU); return make_badge(parent, tn, b.x, b.y, edv::CELLU, z); }
+    float tw = d->dw > 0 ? d->dw : edv::CELLU, th = d->dh > 0 ? d->dh : edv::CELLU;
+    Resolved rs;
+    if (resolve_tex(*d, rs)) {
+        if (rs.e->hasDraw) { tw = rs.e->draw[0]; th = rs.e->draw[1]; }
+        edt::Box b = edt::tile_box(c, r, GH, tw, th);
+        int nx = rs.e->rep[0], ny = rs.e->rep[1];
+        if (nx * ny == 1) {
+            void* sp = new_sprite(rs);
+            if (sp) { place_sprite(sp, parent, b.x, b.y, tw, th, z); return sp; }
+        } else if (void* ct = container(parent, b.x, b.y, z)) {
+            bool ok = true;
+            for (int j = 0; j < ny && ok; j++) for (int i = 0; i < nx && ok; i++) {
+                void* sp = new_sprite(rs);
+                if (!sp) { ok = false; break; }
+                place_sprite(sp, ct, i * tw / nx, j * th / ny, tw / nx, th / ny, 0);
+            }
+            if (ok) return ct;
+            kill(ct);
         }
     }
-    if (A.spriteCreate && A.fuInst && A.fuIsExist) {
-        void* fu = A.fuInst();
-        std::vector<std::string> cands;
-        if (d.set == "monsters") cands.push_back("monsters/ikonit/" + d.base + ".png");
-        cands.push_back("images/" + d.sub + d.base + ".png");
-        cands.push_back(d.sub + d.base + ".png");
-        cands.push_back(d.base + ".png");
-        for (auto& p : cands)
-            if (A.fuIsExist(fu, p)) {
-                if (texMode < 0) { texMode = 1; }
-                static int logged = 0;
-                if (logged++ < 8) blog("[ED] texture found: %s", p.c_str());
-                return A.spriteCreate(p);
-            }
-    }
-    return nullptr;
+    bool isFloor = d->set == "floor";   // floors keep their big footprint so the 2x2 / 4x4 structure stays visible
+    float mw = isFloor ? tw : 58, mh = isFloor ? th : 58, off = isFloor ? 0.f : 3.f;
+    edt::Box b = edt::tile_box(c, r, GH, mw, mh);
+    bool lbl = tex.loaded && textOk && labelBudget > 0;
+    if (lbl) labelBudget--;
+    return make_marker(parent, d, b.x + off, b.y + off, mw, mh, z, lbl);
 }
-static Color4B color_for(const std::string& s) {
-    unsigned h = 2166136261u;
-    for (char c : s) { h ^= (unsigned char)c; h *= 16777619u; }
-    return {(uint8_t)(70 + (h & 0x7F)), (uint8_t)(70 + ((h >> 8) & 0x7F)), (uint8_t)(70 + ((h >> 16) & 0x7F)), 255};
-}
-static void* make_tile(void* parent, const Def* d, float size, float cx, float cy, int z) {
+// a palette icon: the picture fitted into a size x size square (centre cx,cy), keeping its proportions
+static void* make_icon(void* parent, const Def* d, float size, float cx, float cy, int z) {
     if (!parent) return nullptr;
     if (d) {
-        void* sp = try_sprite(*d);
-        if (sp) {
-            float cw = size, ch = size;
-            if (A.getContentSize) { const Size& cs = A.getContentSize(sp); cw = cs.w; ch = cs.h; }
-            float m = std::max(cw, ch);
-            // a Sprite overrides these setters: call the Sprite:: versions (fallback: Node::)
-            SetScale ss = A.spSetScale ? A.spSetScale : A.setScale;
-            SetPos sposf = A.spSetPos ? A.spSetPos : A.setPos;
-            if (m > 1.f && ss) ss(sp, size / m);
-            Vec2 p = {cx, cy};
-            sposf(sp, p);
-            A.addChild(parent, sp, z);
-            return sp;
+        int tn = edt::tag_number(d->base);
+        if (d->set == "tags" && tn >= 0) return make_badge(parent, tn, cx - size / 2, cy - size / 2, size, z);
+        Resolved rs;
+        if (resolve_tex(*d, rs)) {
+            void* sp = new_sprite(rs);
+            if (sp) {
+                float cw = size, ch = size;
+                if (A.getContentSize) { const Size& cs = A.getContentSize(sp); cw = cs.w; ch = cs.h; }
+                float m = std::max(cw, ch), sc = m > 1.f ? size / m : 1.f;
+                place_sprite(sp, parent, cx - cw * sc / 2, cy - ch * sc / 2, cw * sc, ch * sc, z);
+                return sp;
+            }
         }
     }
-    return rect(parent, cx - size / 2, cy - size / 2, size, size, d ? color_for(d->set + d->base) : C_PANEL, z);
+    return make_marker(parent, d, cx - size / 2, cy - size / 2, size, size, z, tex.loaded && textOk);
+}
+// background picture of the current theme, scaled to COVER the whole screen, under the map (and under the side panels)
+static void apply_bg() {
+    kill(bgNode);
+    const edt::Theme* t = cur_theme();
+    if (!t || t->bg.empty() || !layer || !A.spriteCreate || !file_ok(t->bg)) return;
+    void* sp = A.spriteCreate(t->bg);
+    if (!sp) return;
+    float cw = W, ch = H;
+    if (A.getContentSize) { const Size& cs = A.getContentSize(sp); cw = cs.w; ch = cs.h; }
+    edt::Cover cv = edt::cover(W, H, cw, ch);
+    place_sprite(sp, layer, cv.x, cv.y, cw * cv.s, ch * cv.s, 1);
+    bgNode = sp;
+}
+static void update_theme_ui() {
+    kill_all(themeNodes); kill(infoPlate); kill(infoText);
+    const edt::Theme* t = cur_theme();
+    for (auto& b : btns) if (b.id == ACT_THEME) {
+        draw_number(themeNodes, layer, t ? atoi(t->id.c_str()) : 0, b.x + b.w * 0.2f, b.y + b.h * 0.1f, b.h * 0.36f, C_WHITE, 12);
+        auto it = lblNodes.find(ACT_THEME);
+        if (it != lblNodes.end()) kill(it->second);
+        lblNodes.erase(ACT_THEME);
+        if (void* l = text(layer, "THEME", b.x + b.w / 2, b.y + b.h * 0.72f, 26, 12)) lblNodes[ACT_THEME] = l;
+        break;
+    }
+    if (t && textOk && !t->label.empty()) {
+        std::string s = t->id + ": " + t->label;
+        if (s.size() > 60) s.resize(60);
+        infoPlate = rect(layer, vp.x0, H - 62, vp.x1 - vp.x0, 38, {0, 0, 0, 150}, 13);
+        infoText = text(layer, s, (vp.x0 + vp.x1) / 2, H - 43, 26, 14);
+    }
 }
 
 static const Def* def_for(int gid) {
@@ -245,8 +396,7 @@ static void refresh_cell(int L, int idx) {
     int g = data[L][idx];
     if (!g || !layerNode[L]) return;
     int c = idx % GW, r = idx / GW;
-    float cx = c * edv::CELLU + edv::CELLU / 2, cy = (GH - 1 - r) * edv::CELLU + edv::CELLU / 2;
-    cellNodes[L][idx] = make_tile(layerNode[L], def_for(g), edv::CELLU * 0.95f, cx, cy, 1);
+    cellNodes[L][idx] = make_cell_tile(layerNode[L], def_for(g), c, r);
 }
 // drops the whole map container (the engine releases every child with it)
 static void destroy_map() {
@@ -256,11 +406,13 @@ static void destroy_map() {
 }
 static void build_map() {
     destroy_map();
+    apply_bg();
+    labelBudget = 60;
     Color4B clear = {0, 0, 0, 0};
     mapNode = A.lcCreate(clear, 1.f, 1.f);
     if (!mapNode) return;
     A.addChild(layer, mapNode, 2);
-    mapBg = rect(mapNode, 0, 0, GW * edv::CELLU, GH * edv::CELLU, {44, 48, 60, 255}, 0);
+    if (!bgNode) mapBg = rect(mapNode, 0, 0, GW * edv::CELLU, GH * edv::CELLU, {44, 48, 60, 255}, 0);   // a theme background replaces the plain backdrop
     for (int L = 0; L < 5; L++) {
         layerNode[L] = A.lcCreate(clear, 1.f, 1.f);
         if (layerNode[L]) { A.addChild(mapNode, layerNode[L], 1 + L); A.setVisible(layerNode[L], vis[L]); }
@@ -296,7 +448,7 @@ static void build_palette() {
         if (defs[di].gid == tool) { void* s = rect(layer, x - 4, y - 4, P + 8, P + 8, {255, 220, 0, 255}, 9); if (s) palNodes.push_back(s); }
         void* bg = rect(layer, x, y, P, P, {58, 62, 76, 255}, 10);
         if (bg) palNodes.push_back(bg);
-        void* t = make_tile(layer, &defs[di], P * 0.86f, x + P / 2, y + P / 2, 11);
+        void* t = make_icon(layer, &defs[di], P * 0.86f, x + P / 2, y + P / 2, 11);
         if (t) palNodes.push_back(t);
         palBtns.push_back({x, y, P, P, ACT_PAL + (int)di});
     }
@@ -350,6 +502,8 @@ static bool parse_level(const std::string& text, std::string& why) {
             const J* im = t.find("image");
             if (!im || im->t != J::Str) return;
             Def df; df.gid = fg->inum() + id; df.set = nm->s;
+            if (const J* iw = t.find("imagewidth")) df.dw = (float)iw->num();
+            if (const J* ih = t.find("imageheight")) df.dh = (float)ih->num();
             parse_image(im->s, df.sub, df.base);
             nd.push_back(df);
         };
@@ -365,6 +519,7 @@ static bool parse_level(const std::string& text, std::string& why) {
     return true;
 }
 static bool load_level() {
+    load_texture_map();   // re-read every time: the human can drop a new texture_map.json into the editor folder without rebuilding
     if (!A.fuInst || !A.fuGetString || !A.fuIsExist) { blog("[ED] file API missing"); set_status({220, 40, 40, 255}); return false; }
     void* fu = A.fuInst();
     std::string found;
@@ -508,6 +663,15 @@ static void act(int id) {
         case ACT_FIT: if (loaded) fit_view(); break;
         case ACT_ZIN: if (loaded) zoom_center(1.25f); break;
         case ACT_ZOUT: if (loaded) zoom_center(0.8f); break;
+        case ACT_THEME:
+            if (!tex.themes.empty()) {
+                themeI = (themeI + 1) % (int)tex.themes.size();
+                curThemeId = tex.themes[(size_t)themeI].id;
+                update_theme_ui();
+                if (loaded) { edv::View keep = view; build_map(); view = keep; apply_view(); } else apply_bg();
+                build_palette();
+            }
+            break;
         case ACT_GRID:
             showGrid = !showGrid;
             if (gridNode) A.setVisible(gridNode, showGrid);
@@ -610,6 +774,7 @@ static void build_ui(void* rootNode, float w, float h) {
     // number display + mode button
     rect(layer, lx, H - P * 1.25f, Lw, P, C_PANEL, 6);
     add_btn(lx, H - P * 2.5f, P, P, {120, 60, 200, 255}, ACT_MODE, -1);
+    add_btn(lx + (P + gap), H - P * 2.5f, P, P, {150, 90, 40, 255}, ACT_THEME, -1);   // theme selector (cycles through the themes of texture_map.json)
     // pad
     float top = H - P * 3.7f;
     for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) add_btn(lx + c * (P + gap), top - r * (P + gap), P, P, {70, 76, 94, 255}, r * 3 + c + 1, r * 3 + c + 1);
@@ -647,6 +812,8 @@ static void build_ui(void* rootNode, float w, float h) {
     }
     set_status({70, 70, 70, 255});
     refresh_display();
+    load_texture_map();
+    update_theme_ui();
 }
 
 }  // namespace ed
