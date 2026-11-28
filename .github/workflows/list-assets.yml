@@ -1,0 +1,30 @@
+name: List assets
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the APK from the release tagged v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v1 --repo "${{ github.repository }}" --pattern "*.apk" -O game.apk
+
+      - name: List every file under assets
+        run: |
+          mkdir -p out
+          unzip -l game.apk | awk '$4 ~ /^assets\// {print $1, $4}' | sed 's#assets/##' | sort -k2 > out/assets_list.txt
+          wc -l out/assets_list.txt
+          awk '{n=split($2,a,"/"); d=(n>1)?a[1]"/"((n>2)?a[2]:""):"."; c[d]++} END {for (k in c) print c[k], k}' out/assets_list.txt | sort -rn > out/folders.txt
+          head -40 out/folders.txt
+
+      - name: Upload the lists
+        uses: actions/upload-artifact@v4
+        with:
+          name: assets-list
+          path: out
