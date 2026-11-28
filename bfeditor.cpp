@@ -14,6 +14,7 @@
 #include <stdint.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <functional>
 #include <fstream>
 #include <sstream>
@@ -29,12 +30,19 @@ struct Rect { float x, y, w, h; };
 static char g_pkg[160] = "com.hyperkani.bomberfriends";
 static std::string g_filesDir;  // <app>/files/editor/
 
+static struct timespec g_t0;
+static long ms_since_start() {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (t.tv_sec - g_t0.tv_sec) * 1000L + (t.tv_nsec - g_t0.tv_nsec) / 1000000L;
+}
 static void blog(const char* fmt, ...) {
-    char msg[700];
+    char body[640], msg[700];
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(msg, sizeof(msg), fmt, ap);
+    vsnprintf(body, sizeof(body), fmt, ap);
     va_end(ap);
+    snprintf(msg, sizeof(msg), "[%6ldms] %s", ms_since_start(), body);
     __android_log_print(ANDROID_LOG_INFO, "BFEditor", "%s", msg);
     char path[400];
     snprintf(path, sizeof(path), "/data/data/%s/files", g_pkg);
@@ -208,8 +216,19 @@ static void* try_sprite(const Def& d) {
         }
     }
     if (A.spriteCreate && A.fuInst && A.fuIsExist) {
-        std::string p = "images/" + d.sub + d.base + ".png";
-        if (A.fuIsExist(A.fuInst(), p)) { if (texMode < 0) { texMode = 1; blog("[ED] tile textures come from image files (%s)", p.c_str()); } return A.spriteCreate(p); }
+        void* fu = A.fuInst();
+        std::vector<std::string> cands;
+        if (d.set == "monsters") cands.push_back("monsters/ikonit/" + d.base + ".png");
+        cands.push_back("images/" + d.sub + d.base + ".png");
+        cands.push_back(d.sub + d.base + ".png");
+        cands.push_back(d.base + ".png");
+        for (auto& p : cands)
+            if (A.fuIsExist(fu, p)) {
+                if (texMode < 0) { texMode = 1; }
+                static int logged = 0;
+                if (logged++ < 8) blog("[ED] texture found: %s", p.c_str());
+                return A.spriteCreate(p);
+            }
     }
     return nullptr;
 }
@@ -649,14 +668,6 @@ static void on_cocos_thread(void* h, void* dir) {
     const Size& ws = A.getWin(dir);
     blog("design win size: %.1f x %.1f", ws.w, ws.h);
 
-    g_filesDir = std::string("/data/data/") + g_pkg + "/files/editor/";
-    mkdir_p(g_filesDir);
-    if (A.fuInst && A.fuAddPath) {
-        A.fuAddPath(A.fuInst(), g_filesDir, true);
-        if (A.fuPurge) A.fuPurge(A.fuInst());
-        blog("search path added (first): %s", g_filesDir.c_str());
-    }
-
     Color4B clear = {0, 0, 0, 0}, red = {255, 0, 0, 200};
     void* root = A.lcCreate(clear, 1.f, 1.f);
     void* button = A.lcCreate(red, BTN_W, BTN_H);
@@ -672,7 +683,7 @@ static void on_cocos_thread(void* h, void* dir) {
 }
 
 static void worker() {
-    blog("=== BFEditor v3 === worker started, pid %d", (int)getpid());
+    blog("=== BFEditor v3.1 === worker started, pid %d", (int)getpid());
     void* h = nullptr;
     for (int i = 0; i < 120 && !h; i++) {
         h = dlopen("libMyGame.so", RTLD_NOW | RTLD_NOLOAD);
@@ -712,6 +723,40 @@ static void worker() {
 
 static void* thread_main(void*) { worker(); return nullptr; }
 
+
+// ---------- early "look in our folder first" guard ----------
+typedef const std::vector<std::string>& (*FUGetSP)(void*);
+static void* guard_main(void*) {
+    void* h = nullptr;
+    for (int i = 0; i < 1200 && !h; i++) { h = dlopen("libMyGame.so", RTLD_NOW | RTLD_NOLOAD); if (!h) usleep(100000); }
+    if (!h) { blog("[GUARD] libMyGame.so never appeared"); return nullptr; }
+    void** pFU = (void**)dlsym(h, "_ZN7cocos2d9FileUtils17s_sharedFileUtilsE");
+    FUAddPath addP = (FUAddPath)dlsym(h, "_ZN7cocos2d9FileUtils13addSearchPathE" STR "b");
+    FUGetSP getSP = (FUGetSP)dlsym(h, "_ZNK7cocos2d9FileUtils14getSearchPathsEv");
+    FUPurge purge = (FUPurge)dlsym(h, "_ZN7cocos2d9FileUtils18purgeCachedEntriesEv");
+    blog("[GUARD] symbols: sharedFileUtils=%p addSearchPath=%p getSearchPaths=%p purge=%p", (void*)pFU, (void*)addP, (void*)getSP, (void*)purge);
+    if (!pFU || !addP || !getSP) return nullptr;
+    int adds = 0;
+    bool seen = false;
+    for (long i = 0;; i++) {
+        usleep(i < 1200 ? 50000 : 1000000);  // every 50 ms for the first minute, then every second
+        void* fu = *pFU;
+        if (!fu || !readable(fu)) continue;
+        if (!seen) { seen = true; blog("[GUARD] game's FileUtils exists"); usleep(150000); }
+        const std::vector<std::string>& v = getSP(fu);
+        if (v.empty() || v.front() != g_filesDir) {
+            if (adds < 30) {
+                bool again = !v.empty();
+                addP(fu, g_filesDir, true);
+                if (purge) purge(fu);
+                adds++;
+                blog("[GUARD] search path %s (#%d, %zu paths now)", again ? "RE-ADDED" : "added", adds, getSP(fu).size());
+            }
+        }
+    }
+    return nullptr;
+}
+
 __attribute__((constructor)) static void bf_init() {
     FILE* f = fopen("/proc/self/cmdline", "r");
     if (f) {
@@ -723,8 +768,13 @@ __attribute__((constructor)) static void bf_init() {
         if (c) *c = 0;
         if (strncmp(buf, "com.", 4) == 0) { strncpy(g_pkg, buf, sizeof(g_pkg) - 1); g_pkg[sizeof(g_pkg) - 1] = 0; }
     }
-    blog("libbfeditor.so loaded (pkg %s)", g_pkg);
-    pthread_t t;
+    clock_gettime(CLOCK_MONOTONIC, &g_t0);
+    g_filesDir = std::string("/data/data/") + g_pkg + "/files/editor/";
+    mkdir_p(g_filesDir);
+    blog("libbfeditor.so loaded (pkg %s, v3.1)", g_pkg);
+    pthread_t t, g;
+    pthread_create(&g, nullptr, guard_main, nullptr);
+    pthread_detach(g);
     pthread_create(&t, nullptr, thread_main, nullptr);
     pthread_detach(t);
 }
