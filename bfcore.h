@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
+#include <errno.h>
 #include <stdint.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -72,9 +73,10 @@ static bool write_file(const std::string& path, const std::string& data) {
     size_t sl = path.find_last_of('/');
     if (sl != std::string::npos) mkdir_p(path.substr(0, sl));
     std::ofstream f(path, std::ios::binary | std::ios::trunc);
-    if (!f) return false;
+    if (!f) { blog("[IO] cannot open for writing: %s (errno %d: %s)", path.c_str(), errno, strerror(errno)); return false; }
     f.write(data.data(), (std::streamsize)data.size());
-    return (bool)f;
+    if (!f) { blog("[IO] write failed: %s (errno %d: %s)", path.c_str(), errno, strerror(errno)); return false; }
+    return true;
 }
 
 // ---------- engine function pointers ----------
