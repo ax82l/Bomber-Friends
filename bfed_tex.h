@@ -16,6 +16,8 @@ struct Entry {
     bool hasSrc = false; float src[4] = {0, 0, 0, 0};    // src_rect [x,y,w,h] in texture-file pixels (origin top-left)
     bool hasDraw = false; float draw[2] = {0, 0};        // draw_size [w,h] (overrides the tile's dev size)
     int rep[2] = {1, 1};                                 // repeat [nx,ny]
+    float frameW = 0; int frame = 0; bool native = false; // spec 1.2: the file is a horizontal STRIP of frames of width frameW; draw frame #frame. frame_w wins over src_rect.
+                                                         // native = draw at the frame's own pixel size (frameW x file height), not scaled to the dev size.
 };
 struct Theme { std::string id, label, bg; std::map<std::string, int> N; };
 struct TexMap {
@@ -59,6 +61,11 @@ inline bool parse(const std::string& text, TexMap& out, std::string& err) {
                 float w, h;
                 if (num_at(*dr, 0, w) && num_at(*dr, 1, h) && w > 0 && h > 0 && w <= 4096 && h <= 4096) { e.hasDraw = true; e.draw[0] = w; e.draw[1] = h; }
             }
+            if (J* fw = t.find("frame_w")) if (fw->t == J::Num && fw->num() > 0 && fw->num() <= 4096) {
+                e.frameW = (float)fw->num();
+                if (J* fr = t.find("frame")) if (fr->t == J::Num && fr->num() >= 0 && fr->num() < 64) e.frame = (int)fr->num();
+                if (J* nt = t.find("native")) if (nt->t == J::Bool) e.native = nt->b;
+            }
             if (J* rp = t.find("repeat")) {
                 float nx, ny;
                 if (num_at(*rp, 0, nx) && num_at(*rp, 1, ny) && nx >= 1 && ny >= 1 && nx <= 8 && ny <= 8) { e.rep[0] = (int)nx; e.rep[1] = (int)ny; }
@@ -82,6 +89,11 @@ inline bool parse(const std::string& text, TexMap& out, std::string& err) {
     out = std::move(m);
     return true;
 }
+
+// frame of a strip: x = frame * frameW, y = 0, width = frameW, height = the file's height (all in texture-file pixels)
+struct Fr { float x, y, w, h; };
+inline Fr frame_rect(float frameW, int frame, float fileH) { return {frameW * (float)frame, 0.f, frameW, fileH}; }
+inline bool frame_ok(float fileW, float frameW, int frame) { return frameW > 0 && frame >= 0 && fileW >= 1.f && (float)(frame + 1) * frameW <= fileW + 0.5f; }
 
 // "{N}" -> the theme's number for the entry's theme_key. Returns "" when it cannot be resolved (the caller then draws a colored marker).
 inline std::string resolve_path(const Entry& e, const Theme* th) {

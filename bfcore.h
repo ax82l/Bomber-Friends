@@ -101,6 +101,7 @@ typedef bool (*FUIsExist)(void*, const std::string&);
 typedef void (*FUAddPath)(void*, const std::string&, bool);
 typedef void* (*LabelCreate)(const std::string&, const std::string&, float, const Size&, int, int);  // Label::createWithSystemFont (UNVERIFIED on device)
 typedef void* (*SpriteCreateRect)(const std::string&, const Rect&);  // Sprite::create(file, Rect) - Rect in texture-file pixels, origin top-left
+typedef void (*SpriteSetRect)(void*, const Rect&);                    // Sprite::setTextureRect(Rect) - frame of a strip (sets the content size to the rect size)
 typedef void (*SetScale2)(void*, float, float);                       // Sprite::setScale(sx, sy)
 typedef void (*FUPurge)(void*);
 typedef std::string (*FUWritable)(void*);
@@ -115,7 +116,7 @@ struct API {
     FUPurge fuPurge = nullptr; FUWritable fuWritable = nullptr;
     // Sprite overrides of Node setters (use these for Sprites, Node:: ones for LayerColor) + system-font label
     SetPos spSetPos = nullptr; SetScale spSetScale = nullptr; SetVisible spSetVisible = nullptr; LabelCreate labelCreate = nullptr;
-    SpriteCreateRect spriteCreateRect = nullptr; SetScale2 spSetScale2 = nullptr;
+    SpriteCreateRect spriteCreateRect = nullptr; SetScale2 spSetScale2 = nullptr; SpriteSetRect spSetTextureRect = nullptr;
 };
 static API A;
 static void* g_dir = nullptr;
@@ -153,6 +154,7 @@ static void resolve_api(void* h) {
     A.spSetScale = (SetScale)dlsym(h, "_ZN7cocos2d6Sprite8setScaleEf");
     A.spSetVisible = (SetVisible)dlsym(h, "_ZN7cocos2d6Sprite10setVisibleEb");
     A.spriteCreateRect = (SpriteCreateRect)dlsym(h, "_ZN7cocos2d6Sprite6createE" STR "RKNS_4RectE");
+    A.spSetTextureRect = (SpriteSetRect)dlsym(h, "_ZN7cocos2d6Sprite14setTextureRectERKNS_4RectE");
     A.spSetScale2 = (SetScale2)dlsym(h, "_ZN7cocos2d6Sprite8setScaleEff");
     A.labelCreate = (LabelCreate)dlsym(h, "_ZN7cocos2d5Label20createWithSystemFontE" STR "S9_fRKNS_4SizeENS_14TextHAlignmentENS_14TextVAlignmentE");
 }

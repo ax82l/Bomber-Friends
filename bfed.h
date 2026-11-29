@@ -6,6 +6,7 @@
 #include "bfed_view.h"
 #include "bfed_undo.h"
 #include "bfed_tex.h"
+#include <chrono>
 
 // ======================================================================
 //                              THE EDITOR
@@ -140,11 +141,11 @@ static void set_ind(int id, Color4B c, bool full = false) {
         return;
     }
 }
-static void set_label(int id, const std::string& str) {
+static void set_label(int id, const std::string& str) {   // longer words get a smaller font so they stay inside the button
     auto it = lblNodes.find(id);
     if (it != lblNodes.end()) kill(it->second);
     lblNodes.erase(id);
-    for (auto& b : btns) if (b.id == id) { void* n = text(layer, str, b.x + b.w / 2, b.y + b.h * 0.58f, 34, 12); if (n) lblNodes[id] = n; return; }
+    for (auto& b : btns) if (b.id == id) { void* n = text(layer, str, b.x + b.w / 2, b.y + b.h * 0.58f, str.size() <= 4 ? 34.f : (str.size() == 5 ? 29.f : 26.f), 12); if (n) lblNodes[id] = n; return; }
 }
 static const Color4B C_ON = {40, 200, 70, 255}, C_OFF = {200, 50, 50, 255}, C_DIM = {80, 84, 96, 255};
 static void update_hist_ui() {
@@ -164,6 +165,8 @@ static int themeI = 0;
 static std::string curThemeId;
 static std::map<std::string, char> fileCache;   // path -> exists? (asked once per path per session)
 static void* bgNode = nullptr;
+static std::string texInfo;   // one line about the texture map, shown in the message line
+static int texKind = 2;       // 1 ok, 2 none, 3 broken
 static int labelBudget = 0;                     // max marker labels per map build (each label is a texture)
 static std::vector<void*> themeNodes;
 static void* infoPlate = nullptr;
@@ -180,6 +183,7 @@ static const edt::Theme* cur_theme() { return (themeI >= 0 && themeI < (int)tex.
 // A source that is missing or unusable (bad JSON) is skipped and the next one is tried.
 static void load_texture_map() {
     tex = edt::TexMap();
+    texInfo = "texture_map.json: none found - tiles are coloured squares"; texKind = 2;
     std::vector<std::pair<std::string, std::string>> srcs;   // name, text
     std::string p = g_filesDir + "texture_map.json";
     if (file_exists(p)) srcs.push_back({"files/editor", slurp(p)});
@@ -190,12 +194,17 @@ static void load_texture_map() {
     for (auto& sr : srcs) {
         std::string err;
         edt::TexMap m;
-        if (sr.second.empty() || !edt::parse(sr.second, m, err)) { blog("[ED] texture_map.json (%s) unusable: %s", sr.first.c_str(), sr.second.empty() ? "empty" : err.c_str()); continue; }
+        if (sr.second.empty() || !edt::parse(sr.second, m, err)) {
+            blog("[ED] texture_map.json (%s) unusable: %s", sr.first.c_str(), sr.second.empty() ? "empty" : err.c_str());
+            texInfo = "texture_map.json (" + sr.first + ") " + (sr.second.empty() ? "is empty or unreadable" : "is broken") + " - see log"; texKind = 3;
+            continue;
+        }
         tex = std::move(m);
         themeI = 0;
         for (size_t i = 0; i < tex.themes.size(); i++) if (tex.themes[i].id == curThemeId) themeI = (int)i;
         if (!tex.themes.empty()) curThemeId = tex.themes[(size_t)themeI].id;
         blog("[ED] texture_map.json from %s: %zu tiles, %zu themes", sr.first.c_str(), tex.e.size(), tex.themes.size());
+        texInfo = "texture_map.json: " + std::to_string(tex.e.size()) + " tiles, " + std::to_string(tex.themes.size()) + " themes (from " + (sr.first == "apk" ? "APK" : "files/editor") + ")"; texKind = 1;
         return;
     }
     blog("[ED] no usable texture_map.json -> coloured squares");
@@ -219,12 +228,29 @@ static bool resolve_tex(const Def& d, Resolved& r) {
     return true;
 }
 static void* new_sprite(const Resolved& r) {
+    if (!A.spriteCreate) return nullptr;
+    if (r.e->frameW > 0) {   // frame of a strip (spec 1.2): create from the whole file, then show only that frame
+        if (!A.spSetTextureRect) return nullptr;
+        void* sp = A.spriteCreate(r.path);
+        if (!sp) return nullptr;
+        float cw = 0, ch = 0;
+        if (A.getContentSize) { const Size& cs = A.getContentSize(sp); cw = cs.w; ch = cs.h; }
+        if (cw < 1.f || ch < 1.f || !edt::frame_ok(cw, r.e->frameW, r.e->frame)) {
+            blog("[ED] frame %d of %s does not fit the %gx%g file -> marker", r.e->frame, r.path.c_str(), cw, ch);
+            kill(sp);
+            return nullptr;
+        }
+        edt::Fr f = edt::frame_rect(r.e->frameW, r.e->frame, ch);
+        Rect rc = {f.x, f.y, f.w, f.h};
+        A.spSetTextureRect(sp, rc);
+        return sp;
+    }
     if (r.e->hasSrc) {
         if (!A.spriteCreateRect) return nullptr;   // without the Rect variant a sub-rectangle cannot be drawn correctly
         Rect rc = {r.e->src[0], r.e->src[1], r.e->src[2], r.e->src[3]};
         return A.spriteCreateRect(r.path, rc);
     }
-    return A.spriteCreate ? A.spriteCreate(r.path) : nullptr;
+    return A.spriteCreate(r.path);
 }
 static void set_scale_xy(void* sp, float sx, float sy) {
     if (A.spSetScale2) A.spSetScale2(sp, sx, sy);
@@ -285,20 +311,28 @@ static void* make_cell_tile(void* parent, const Def* d, int c, int r) {
     Resolved rs;
     if (resolve_tex(*d, rs)) {
         if (rs.e->hasDraw) { tw = rs.e->draw[0]; th = rs.e->draw[1]; }
-        edt::Box b = edt::tile_box(c, r, GH, tw, th);
         int nx = rs.e->rep[0], ny = rs.e->rep[1];
         if (nx * ny == 1) {
             void* sp = new_sprite(rs);
-            if (sp) { place_sprite(sp, parent, b.x, b.y, tw, th, z); return sp; }
-        } else if (void* ct = container(parent, b.x, b.y, z)) {
-            bool ok = true;
-            for (int j = 0; j < ny && ok; j++) for (int i = 0; i < nx && ok; i++) {
-                void* sp = new_sprite(rs);
-                if (!sp) { ok = false; break; }
-                place_sprite(sp, ct, i * tw / nx, j * th / ny, tw / nx, th / ny, 0);
+            if (sp) {
+                float w = tw, h = th;
+                if (rs.e->frameW > 0 && rs.e->native && A.getContentSize) { const Size& cs = A.getContentSize(sp); w = cs.w; h = cs.h; }   // native: the frame's own pixel size
+                edt::Box b = edt::tile_box(c, r, GH, w, h);
+                place_sprite(sp, parent, b.x, b.y, w, h, z);
+                return sp;
             }
-            if (ok) return ct;
-            kill(ct);
+        } else {
+            edt::Box b = edt::tile_box(c, r, GH, tw, th);
+            if (void* ct = container(parent, b.x, b.y, z)) {
+                bool ok = true;
+                for (int j2 = 0; j2 < ny && ok; j2++) for (int i2 = 0; i2 < nx && ok; i2++) {
+                    void* sp = new_sprite(rs);
+                    if (!sp) { ok = false; break; }
+                    place_sprite(sp, ct, i2 * tw / nx, j2 * th / ny, tw / nx, th / ny, 0);
+                }
+                if (ok) return ct;
+                kill(ct);
+            }
         }
     }
     bool isFloor = d->set == "floor";   // floors keep their big footprint so the 2x2 / 4x4 structure stays visible
@@ -341,8 +375,54 @@ static void apply_bg() {
     place_sprite(sp, layer, cv.x, cv.y, cw * cv.s, ch * cv.s, 1);
     bgNode = sp;
 }
+// ---- message line (bottom of the map area) + info bar (top) + dirty flag + 2-tap confirmation ----
+static bool dirty = false, hasCopy = false;
+static int curNumber = 0;
+static std::string msgStr, infoStr;
+static void* msgPlate = nullptr;
+static void* msgText = nullptr;
+static double (*clockFn)() = nullptr;   // tests replace the clock
+static double now_s() { return clockFn ? clockFn() : std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+static void set_bar(void*& plate, void*& txt, float y, const std::string& s, Color4B bg) {
+    kill(plate); kill(txt);
+    if (!textOk || !layer || s.empty()) return;
+    std::string t = s;
+    if (t.size() > 118) { t.resize(115); t += "..."; }
+    plate = rect(layer, vp.x0, y, vp.x1 - vp.x0, 38, bg, 13);
+    txt = text(layer, t, (vp.x0 + vp.x1) / 2, y + 19, 26, 14);
+    if (!txt) kill(plate);   // text turned out to be unavailable: no empty plate
+}
+// kind: 0 info, 1 ok, 2 warning / question, 3 error
+static void set_msg(const std::string& s, int kind = 0) {
+    msgStr = s;
+    blog("[ED] msg(%d): %s", kind, s.c_str());
+    static const Color4B bg[4] = {{0, 0, 0, 150}, {10, 90, 30, 215}, {130, 90, 0, 215}, {150, 20, 20, 225}};
+    set_bar(msgPlate, msgText, 20, s, bg[kind < 0 || kind > 3 ? 0 : kind]);
+}
+static void update_info() {
+    std::string s;
+    if (loaded) {
+        s = "#" + std::to_string(curNumber) + "   " + rel + "   " + std::to_string(GW) + "x" + std::to_string(GH) + "   ";
+        s += dirty ? "* MODIFIED *" : (hasCopy ? "[saved copy]" : "[original]");
+    } else s = "No level loaded";
+    if (const edt::Theme* t = cur_theme()) { s += "   |   theme " + t->id; if (!t->label.empty()) s += ": " + t->label; }
+    infoStr = s;
+    set_bar(infoPlate, infoText, H - 62, s, dirty ? Color4B{140, 80, 0, 215} : Color4B{0, 0, 0, 150});
+}
+static void mark_dirty() { if (!dirty) { dirty = true; update_info(); } }
+// two taps within 3 s on the same button: the first only asks, the second goes through
+static int confId = -1;
+static double confT = 0;
+static bool confirm(int id, const std::string& msg) {
+    double t = now_s();
+    if (confId == id && t - confT <= 3.0) { confId = -1; return true; }
+    confId = id; confT = t;
+    set_msg(msg, 2);
+    return false;
+}
+
 static void update_theme_ui() {
-    kill_all(themeNodes); kill(infoPlate); kill(infoText);
+    kill_all(themeNodes);
     const edt::Theme* t = cur_theme();
     for (auto& b : btns) if (b.id == ACT_THEME) {
         draw_number(themeNodes, layer, t ? atoi(t->id.c_str()) : 0, b.x + b.w * 0.2f, b.y + b.h * 0.1f, b.h * 0.36f, C_WHITE, 12);
@@ -352,12 +432,7 @@ static void update_theme_ui() {
         if (void* l = text(layer, "THEME", b.x + b.w / 2, b.y + b.h * 0.72f, 26, 12)) lblNodes[ACT_THEME] = l;
         break;
     }
-    if (t && textOk && !t->label.empty()) {
-        std::string s = t->id + ": " + t->label;
-        if (s.size() > 60) s.resize(60);
-        infoPlate = rect(layer, vp.x0, H - 62, vp.x1 - vp.x0, 38, {0, 0, 0, 150}, 13);
-        infoText = text(layer, s, (vp.x0 + vp.x1) / 2, H - 43, 26, 14);
-    }
+    update_info();
 }
 
 static const Def* def_for(int gid) {
@@ -520,18 +595,20 @@ static bool parse_level(const std::string& text, std::string& why) {
 }
 static bool load_level() {
     load_texture_map();   // re-read every time: the human can drop a new texture_map.json into the editor folder without rebuilding
-    if (!A.fuInst || !A.fuGetString || !A.fuIsExist) { blog("[ED] file API missing"); set_status({220, 40, 40, 255}); return false; }
+    update_theme_ui();    // the theme number on the button follows the (possibly new) map
+    if (!A.fuInst || !A.fuGetString || !A.fuIsExist) { blog("[ED] file API missing"); set_status({220, 40, 40, 255}); set_msg("LOAD FAILED: the game's file API is not available", 3); return false; }
     void* fu = A.fuInst();
     std::string found;
     for (auto& c : candidates()) if (A.fuIsExist(fu, c)) { found = c; break; }
-    if (found.empty()) { blog("[ED] level %d not found (mode %d)", number, MODES[modeI]); set_status({220, 40, 40, 255}); return false; }
+    if (found.empty()) { blog("[ED] level %d not found (mode %d)", number, MODES[modeI]); set_status({220, 40, 40, 255}); set_msg("Level " + std::to_string(number) + " not found (mode " + std::to_string(MODES[modeI]) + ")", 3); return false; }
     std::string text = A.fuGetString(fu, found);
     bool hasOverride = file_exists(g_filesDir + found);
     std::string why;
-    if (!parse_level(text, why)) { blog("[ED] %s: %s", found.c_str(), why.c_str()); set_status({220, 40, 40, 255}); return false; }
+    if (!parse_level(text, why)) { blog("[ED] %s: %s", found.c_str(), why.c_str()); set_status({220, 40, 40, 255}); set_msg("Cannot open " + found + ": " + why, 3); return false; }
     rel = found;
     origText = hasOverride ? std::string() : text;
     loaded = true;
+    curNumber = number; dirty = false; hasCopy = hasOverride; confId = -1;
     compute_vp();
     hist.clear(); stroke.clear(); fng.clear();
     build_map();
@@ -540,11 +617,13 @@ static bool load_level() {
     page = 0;
     build_palette();
     set_status({60, 120, 255, 255});
+    update_info();
+    set_msg("Loaded " + rel + " (" + std::to_string(GW) + "x" + std::to_string(GH) + ", " + (hasOverride ? "our saved copy" : "original") + ").  " + texInfo, texKind == 3 ? 2 : 1);
     blog("[ED] loaded %s (%dx%d, %zu tile types, %s)", rel.c_str(), GW, GH, defs.size(), hasOverride ? "from our saved copy" : "original");
     return true;
 }
 static bool save_level() {
-    if (!loaded) { set_status({220, 40, 40, 255}); return false; }
+    if (!loaded) { set_status({220, 40, 40, 255}); set_msg("Nothing to save: no level is loaded", 3); return false; }
     J* jl = level.find("layers");
     for (int i = 0; i < 5; i++) {
         if (layerIdx[i] < 0) continue;
@@ -561,17 +640,30 @@ static bool save_level() {
     if (A.fuInst && A.fuPurge) A.fuPurge(A.fuInst());
     blog("[ED] save %s -> %s (%zu bytes)", rel.c_str(), ok ? "OK" : "FAILED", out.size());
     set_status(ok ? Color4B{40, 200, 70, 255} : Color4B{220, 40, 40, 255});
+    if (ok) {
+        dirty = false; hasCopy = true;
+        update_info();
+        set_msg("Saved " + rel, 1);
+    } else {
+        // why? errno after write_file is not reliable (it logs and creates folders), so ask the file system directly: can this process write there?
+        std::string full = g_filesDir + rel, dir = full.substr(0, full.find_last_of('/')), why = "write error";
+        if (access(dir.c_str(), W_OK | X_OK) != 0) why = strerror(errno);
+        else if (file_exists(full) && access(full.c_str(), W_OK) != 0) why = strerror(errno);
+        set_msg("SAVE FAILED: cannot write " + rel + " (" + why + ") - see log [IO]", 3);
+    }
     return ok;
 }
 static void restore_level() {
-    if (!loaded) { set_status({220, 40, 40, 255}); return; }
+    if (!loaded) { set_status({220, 40, 40, 255}); set_msg("Nothing to restore: no level is loaded", 3); return; }
     std::string p = g_filesDir + rel;
     bool had = file_exists(p);
+    if (!had && !dirty) { set_msg("Nothing to restore: " + rel + " is already the original", 0); return; }
+    if (!confirm(ACT_RESTORE, had ? "Tap RESTORE again to delete our saved copy and reload the original" : "Tap RESTORE again to discard the edits")) return;
     if (had) remove(p.c_str());
     if (A.fuInst && A.fuPurge) A.fuPurge(A.fuInst());
     blog("[ED] restore %s (our copy %s)", rel.c_str(), had ? "deleted" : "did not exist");
-    load_level();
-    set_status({255, 150, 0, 255});
+    number = curNumber;
+    if (load_level()) { set_status({255, 150, 0, 255}); set_msg("Restored the original " + rel, 1); }
 }
 
 // ---- touch handling ----
@@ -589,6 +681,7 @@ static void rec_set(int L, int idx, int v) {
     if (data[L][idx] == v) return;
     stroke.push_back({L, idx, data[L][idx], v});
     set_cell(L, idx, v);
+    mark_dirty();
 }
 static void end_stroke() {
     hist.push(std::move(stroke));
@@ -598,16 +691,18 @@ static void end_stroke() {
 static void do_undo() {
     end_stroke();
     edu::Stroke s;
-    if (!hist.undo(s)) return;
+    if (!hist.undo(s)) { set_msg("Nothing to undo"); return; }
     for (size_t i = s.size(); i-- > 0;) set_cell(s[i].layer, s[i].idx, s[i].before);
     update_hist_ui();
+    mark_dirty();
 }
 static void do_redo() {
     end_stroke();
     edu::Stroke s;
-    if (!hist.redo(s)) return;
+    if (!hist.redo(s)) { set_msg("Nothing to redo"); return; }
     for (auto& c : s) set_cell(c.layer, c.idx, c.after);
     update_hist_ui();
+    mark_dirty();
 }
 static void paint_cell(int c, int r) {
     if (tool < 0 || !loaded) return;
@@ -636,6 +731,7 @@ static void paint_point(float x, float y) {
 }
 
 static void act(int id) {
+    if (id != confId) confId = -1;   // a tap on anything else cancels a pending "tap again"
     if (id >= ACT_PAL) {
         size_t di = (size_t)(id - ACT_PAL);
         if (di < defs.size()) { tool = defs[di].gid; build_palette(); }
@@ -651,8 +747,14 @@ static void act(int id) {
     switch (id) {
         case ACT_CLEAR: number = 0; refresh_display(); break;
         case ACT_MODE: modeI = (modeI + 1) % 5; refresh_display(); break;
-        case ACT_LOAD: load_level(); break;
-        case ACT_SAVE: save_level(); break;
+        case ACT_LOAD:
+            if (loaded && dirty && !confirm(ACT_LOAD, "Unsaved changes - tap LOAD again to discard")) break;
+            load_level();
+            break;
+        case ACT_SAVE:
+            if (loaded && file_exists(g_filesDir + rel) && !confirm(ACT_SAVE, "Tap SAVE again to overwrite")) break;
+            save_level();
+            break;
         case ACT_RESTORE: restore_level(); break;
         case ACT_ERASER: tool = 0; build_palette(); break;
         case ACT_PGUP: page--; build_palette(); break;
@@ -668,6 +770,7 @@ static void act(int id) {
                 themeI = (themeI + 1) % (int)tex.themes.size();
                 curThemeId = tex.themes[(size_t)themeI].id;
                 update_theme_ui();
+                if (const edt::Theme* th = cur_theme()) set_msg("Theme " + th->id + (th->label.empty() ? std::string() : ": " + th->label));
                 if (loaded) { edv::View keep = view; build_map(); view = keep; apply_view(); } else apply_bg();
                 build_palette();
             }
@@ -814,6 +917,7 @@ static void build_ui(void* rootNode, float w, float h) {
     refresh_display();
     load_texture_map();
     update_theme_ui();
+    set_msg(texInfo, texKind);
 }
 
 }  // namespace ed
