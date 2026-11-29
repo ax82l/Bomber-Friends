@@ -42,6 +42,10 @@ jobs:
           zip -q -d mod.apk "META-INF/*" || true
           (cd apk_libs && zip -0 -q ../mod.apk lib/armeabi-v7a/libMyGame.so lib/armeabi-v7a/libbfeditor.so)
 
+      - name: Add texture_map.json to the APK assets (if it is in the repo)
+        run: |
+          if [ -f texture_map.json ]; then mkdir -p apk_assets/assets && cp texture_map.json apk_assets/assets/texture_map.json && (cd apk_assets && zip -q ../mod.apk assets/texture_map.json) && echo "texture_map.json added"; else echo "no texture_map.json in the repo (the editor will use coloured squares)"; fi
+
       - name: Create the test signing key if missing
         run: |
           if [ ! -f debug.keystore ]; then keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias test -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Test"; fi
