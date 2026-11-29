@@ -1,0 +1,1316 @@
+{
+ "version": 1,
+ "spec": "1.2",
+ "cell_px": 64,
+ "draw_rule": "R1: draw each tile at draw_size (default = dev_size from tile_catalog.json) with the image's bottom-left corner on the bottom-left corner of its cell; it grows up and to the right. repeat=[nx,ny] tiles the (src_rect of the) texture nx*ny times to fill draw_size. src_rect=[x,y,w,h] in file pixels, origin top-left.",
+ "tilesets": {
+  "bomber": {
+   "doorclosed": {
+    "path": "tiles/sp/doorclosed.png",
+    "confidence": "high",
+    "evidence": "same file name; looks like the locked wooden door in shots"
+   },
+   "dooropen": {
+    "path": "tiles/sp/dooropen.png",
+    "confidence": "high",
+    "evidence": "same file name"
+   },
+   "adoorclosed": {
+    "path": "tiles/sp/adoorclosed.png",
+    "confidence": "high",
+    "evidence": "same file name",
+    "draw_size": [
+     80,
+     76
+    ]
+   },
+   "ice": {
+    "path": "newtiles/sp/ice.png",
+    "confidence": "high",
+    "evidence": "same file name; 64x64 like dev size"
+   },
+   "beehive_small": {
+    "path": "tiles/sp/beehive_small.png",
+    "confidence": "high",
+    "evidence": "same file name; image shows a beehive",
+    "draw_size": [
+     64,
+     64
+    ]
+   },
+   "box_undestructible": {
+    "path": "newtiles/sp/box_undestructible.png",
+    "confidence": "high",
+    "evidence": "same file name; same 64x89 as dev size"
+   },
+   "laava": {
+    "path": "tiles/sp/laava.png",
+    "confidence": "high",
+    "evidence": "same file name; image is a flat yellow square (probably tinted/animated in game)"
+   },
+   "luukku_auki": {
+    "path": "tiles/sp/luukku_auki.png",
+    "confidence": "high",
+    "evidence": "same file name"
+   },
+   "luukku_auki_plate": {
+    "path": "tiles/sp/luukku_auki_plate.png",
+    "confidence": "high",
+    "evidence": "same file name"
+   },
+   "luukku_auki_purple": {
+    "path": "tiles/sp/luukku_auki_purple.png",
+    "confidence": "high",
+    "evidence": "same file name"
+   },
+   "luukku_kiinni": {
+    "path": "tiles/sp/luukku_kiinni.png",
+    "confidence": "high",
+    "evidence": "same file name"
+   },
+   "luukku_kiinni_plate": {
+    "path": "tiles/sp/luukku_kiinni_plate.png",
+    "confidence": "high",
+    "evidence": "same file name"
+   },
+   "luukku_kiinni_purple": {
+    "path": "tiles/sp/luukku_kiinni_purple.png",
+    "confidence": "high",
+    "evidence": "same file name"
+   },
+   "piikit_ylhaalla": {
+    "path": "tiles/sp/piikit_ylhaalla.png",
+    "confidence": "high",
+    "evidence": "same file name",
+    "draw_size": [
+     64,
+     80
+    ]
+   },
+   "piikit_alhaalla": {
+    "path": "tiles/sp/piikit_alhaalla.png",
+    "confidence": "high",
+    "evidence": "same file name",
+    "draw_size": [
+     64,
+     80
+    ]
+   },
+   "piikit_ylhaalla_purple": {
+    "path": "tiles/sp/piikit_ylhaalla_purple.png",
+    "confidence": "high",
+    "evidence": "same file name",
+    "draw_size": [
+     64,
+     80
+    ]
+   },
+   "piikit_alhaalla_purple": {
+    "path": "tiles/sp/piikit_alhaalla_purple.png",
+    "confidence": "high",
+    "evidence": "same file name",
+    "draw_size": [
+     64,
+     80
+    ]
+   },
+   "vipu_oikea_break_purple": {
+    "path": "tiles/sp/vipu_oikea_break_purple.png",
+    "confidence": "high",
+    "evidence": "same file name",
+    "draw_size": [
+     64,
+     80
+    ]
+   },
+   "vipu_vasen_purple": {
+    "path": "tiles/sp/vipu_vasen_purple.png",
+    "confidence": "high",
+    "evidence": "same file name",
+    "draw_size": [
+     64,
+     80
+    ]
+   },
+   "magnet_down": {
+    "path": "tiles/sp/magnet_down.png",
+    "confidence": "high",
+    "evidence": "same file name",
+    "draw_size": [
+     64,
+     100
+    ]
+   },
+   "tornimatala": {
+    "path": "newtiles/special/tornimatala.png",
+    "confidence": "high",
+    "evidence": "same file name; 64x89 = dev size"
+   },
+   "tornikorkea": {
+    "path": "newtiles/special/tornikorkea.png",
+    "confidence": "high",
+    "evidence": "same file name; 64x123 vs dev 62x128"
+   },
+   "kyssarirasia": {
+    "path": "newtiles/special/kyssarirasia.png",
+    "confidence": "high",
+    "evidence": "same file name",
+    "draw_size": [
+     64,
+     89
+    ]
+   },
+   "merchantchest": {
+    "path": "singleplay/merchantchest.png",
+    "confidence": "high",
+    "evidence": "same file name; 64x64 = dev size; chest in shots"
+   },
+   "key": {
+    "path": "singleplay/key.png",
+    "confidence": "high",
+    "evidence": "same file name; image is a gold key"
+   },
+   "cursedstatue_sp": {
+    "path": "newtiles/sp/cursedstatue_sp.png",
+    "confidence": "high",
+    "evidence": "same file name; 256x269 => x0.25 = 64x67 = dev size"
+   },
+   "stone": {
+    "path": "newtiles/stonebatch/{N}_stonebatch.png",
+    "theme_key": "stonebatch",
+    "confidence": "high",
+    "evidence": "stonebatch 1 matches world-1 grey/pink stone in shots | file = strip of 64px-wide frames (192 wide everywhere in stonebatch; heights 88-116 differ per set) -> draw frame #0 at its own pixel size",
+    "frame_w": 64,
+    "frame": 0,
+    "native": true
+   },
+   "brickmaybe": {
+    "path": "newtiles/tentbatch/{N}_tentbatch.png",
+    "theme_key": "tentbatch",
+    "confidence": "medium",
+    "evidence": "tentbatch 1 shows the orange brick box seen in shots; theme choice not proven | file = strip of 64px-wide frames (192 wide everywhere in stonebatch; heights 88-116 differ per set) -> draw frame #0 at its own pixel size",
+    "frame_w": 64,
+    "frame": 0,
+    "native": true
+   },
+   "brickforced": {
+    "path": "newtiles/tentbatch/{N}_tentbatch.png",
+    "theme_key": "tentbatch",
+    "confidence": "low",
+    "evidence": "probably same brick family as brickmaybe; which variant is unknown (GUESS) | file = strip of 64px-wide frames (192 wide everywhere in stonebatch; heights 88-116 differ per set) -> draw frame #1 at its own pixel size",
+    "frame_w": 64,
+    "frame": 1,
+    "native": true
+   },
+   "keybrick": {
+    "path": "newtiles/tentbatch/{N}_tentbatch.png",
+    "theme_key": "tentbatch",
+    "confidence": "low",
+    "evidence": "GUESS: a brick that hides the key; variant unknown | file = strip of 64px-wide frames (192 wide everywhere in stonebatch; heights 88-116 differ per set) -> draw frame #2 at its own pixel size",
+    "frame_w": 64,
+    "frame": 2,
+    "native": true
+   },
+   "water": {
+    "path": "newtiles/water/{N}_water.png",
+    "theme_key": "water",
+    "confidence": "high",
+    "evidence": "water 1 matches the teal water in shots; 64x64 = dev size"
+   },
+   "floorelevated": {
+    "path": "newtiles/elevatedfloor/{N}_floorhigh.png",
+    "theme_key": "elevatedfloor",
+    "confidence": "low",
+    "evidence": "1_floorhigh is a 128x128 sand texture; dev tile is 64x64 placed on EVERY cell (checked on 7 levels) -> scaled to 64 (GUESS; alt: src_rect [0,0,64,64])"
+   },
+   "ramp": {
+    "path": "newtiles/ramp/{N}_ramp_side.png",
+    "theme_key": "ramp",
+    "confidence": "medium",
+    "evidence": "64x108 = exact dev size; ramp 1 is grassy like world 1; up/down variants also exist"
+   },
+   "fence_front": {
+    "path": "newtiles/fence/{N}_fence_side.png",
+    "theme_key": "fence",
+    "confidence": "low",
+    "evidence": "LOOKED: fence_side is the horizontal wooden fence facing the camera; 'front' = facing us (GUESS)",
+    "draw_size": [
+     64,
+     45
+    ]
+   },
+   "fence_right": {
+    "path": "newtiles/fence/{N}_fence_up.png",
+    "theme_key": "fence",
+    "confidence": "low",
+    "evidence": "LOOKED: fence_up is the vertical post line = fence on the right edge of a cell (GUESS)",
+    "draw_size": [
+     76,
+     89
+    ]
+   },
+   "fence_both": {
+    "path": "newtiles/fence/{N}_fence_side.png",
+    "theme_key": "fence",
+    "confidence": "low",
+    "evidence": "GUESS: no composite file; shows only the horizontal piece",
+    "draw_size": [
+     79,
+     55
+    ]
+   },
+   "vipu1": {
+    "path": "tiles/sp/vipu_oikea.png",
+    "confidence": "low",
+    "evidence": "GUESS: grey lever like shots; vipuN->file number unknown",
+    "draw_size": [
+     64,
+     80
+    ]
+   },
+   "vipu2": {
+    "path": "tiles/sp/vipu_vasen.png",
+    "confidence": "low",
+    "evidence": "GUESS: left twin of vipu1",
+    "draw_size": [
+     64,
+     80
+    ]
+   },
+   "vipu3": {
+    "path": "tiles/sp/vipu_oikea3.png",
+    "confidence": "low",
+    "evidence": "GUESS: number match, green lever",
+    "draw_size": [
+     64,
+     80
+    ]
+   },
+   "vipu6": {
+    "path": "tiles/sp/vipu_oikea6.png",
+    "confidence": "low",
+    "evidence": "GUESS: number match, teal lever",
+    "draw_size": [
+     64,
+     80
+    ]
+   },
+   "vipu8": {
+    "path": "tiles/sp/vipu_oikea8.png",
+    "confidence": "low",
+    "evidence": "GUESS: number match, blue lever",
+    "draw_size": [
+     64,
+     80
+    ]
+   },
+   "vipu4_break": {
+    "path": "tiles/sp/vipu_oikea4_underwaterfix.png",
+    "confidence": "low",
+    "evidence": "GUESS: number match; 'break' meaning unknown",
+    "draw_size": [
+     64,
+     80
+    ]
+   },
+   "vipu5_break": {
+    "path": "tiles/sp/vipu_oikea5.png",
+    "confidence": "low",
+    "evidence": "GUESS: number match; 'break' meaning unknown",
+    "draw_size": [
+     64,
+     80
+    ]
+   },
+   "luukku_auki_new": {
+    "path": "tiles/sp/luukku_auki.png",
+    "confidence": "low",
+    "evidence": "GUESS: 'new' variant of luukku_auki"
+   },
+   "luukku_kiinni_new": {
+    "path": "tiles/sp/luukku_kiinni.png",
+    "confidence": "low",
+    "evidence": "GUESS: 'new' variant of luukku_kiinni"
+   },
+   "piikit_ylhaalla_plate": {
+    "path": "tiles/sp/piikit_ylhaalla3.png",
+    "confidence": "low",
+    "evidence": "INFERRED: plate-linked luukku tiles are blue; piikit_ylhaalla3 is the blue spikes",
+    "draw_size": [
+     64,
+     80
+    ]
+   },
+   "piikit_alhaalla_plate": {
+    "path": "tiles/sp/piikit_alhaalla3.png",
+    "confidence": "low",
+    "evidence": "INFERRED: same colour reasoning as piikit_ylhaalla_plate",
+    "draw_size": [
+     64,
+     80
+    ]
+   },
+   "pressureplate_purple": {
+    "path": "newtiles/sp/pressure_btn_notpressed_purple.png",
+    "confidence": "medium",
+    "evidence": "name + purple colour match"
+   },
+   "pressureplate_trapdoor": {
+    "path": "newtiles/sp/pressure_btn_notpressed_trapdoor.png",
+    "confidence": "medium",
+    "evidence": "name match; blue like plate trapdoors"
+   },
+   "pressureplate_spikes": {
+    "path": "newtiles/sp/pressure_btn_notpressed.png",
+    "confidence": "low",
+    "evidence": "GUESS: the plain green button"
+   },
+   "tynnyri": {
+    "path": "tiles/sp/tynnyri_64_varjo.png",
+    "confidence": "medium",
+    "evidence": "tynnyri=barrel; image is a barrel; 64x64 = dev size"
+   },
+   "floorrune": {
+    "path": "tiles/sp/floorrune0.png",
+    "confidence": "medium",
+    "evidence": "name match; floorrune0/1/2 exist, which one is used is unknown"
+   },
+   "slime": {
+    "path": "tiles/sp/slime.png",
+    "confidence": "medium",
+    "evidence": "same name; 64x64 = dev size (newtiles/sp/slime.png is 64x90, alternative)"
+   },
+   "stormup": {
+    "path": "newtiles/sp/sandstorm_nappi_up.png",
+    "confidence": "low",
+    "evidence": "INFERRED: sandstorm arrow button with the same direction"
+   },
+   "stormdown": {
+    "path": "newtiles/sp/sandstorm_nappi_down.png",
+    "confidence": "low",
+    "evidence": "INFERRED: sandstorm arrow button with the same direction"
+   },
+   "stormleft": {
+    "path": "newtiles/sp/sandstorm_nappi_left.png",
+    "confidence": "low",
+    "evidence": "INFERRED: sandstorm arrow button with the same direction"
+   },
+   "stormright": {
+    "path": "newtiles/sp/sandstorm_nappi_right.png",
+    "confidence": "low",
+    "evidence": "INFERRED: sandstorm arrow button with the same direction"
+   },
+   "monsterportal": {
+    "path": "tiles/sp/monsterportal_back.png",
+    "confidence": "low",
+    "evidence": "name match; 64x64 vs dev 80x80"
+   },
+   "magnet": {
+    "path": "tiles/sp/magnet_base.png",
+    "confidence": "low",
+    "evidence": "INFERRED from name",
+    "draw_size": [
+     64,
+     100
+    ]
+   },
+   "iceblock_crackling": {
+    "path": "newtiles/special/talliceblock_crackling.png",
+    "confidence": "low",
+    "evidence": "name similarity",
+    "draw_size": [
+     64,
+     100
+    ]
+   },
+   "beamtile_short": {
+    "path": "newtiles/special/beamtile.png",
+    "confidence": "low",
+    "evidence": "name similarity",
+    "draw_size": [
+     64,
+     89
+    ]
+   }
+  },
+  "floor": {
+   "floor": {
+    "path": "newtiles/floor/{N}_floor.png",
+    "theme_key": "floor",
+    "confidence": "high",
+    "evidence": "1_floor matches the grass checker in shots; 128x128 = dev size"
+   },
+   "floorbig": {
+    "path": "newtiles/floor/{N}_floor.png",
+    "theme_key": "floor",
+    "confidence": "medium",
+    "evidence": "dev 256x256; no such file; 128x128 floor texture is seamless on 22/34 sets (edge-diff test) -> repeat 2x2 (GUESS for the other 12)",
+    "repeat": [
+     2,
+     2
+    ],
+    "draw_size": [
+     256,
+     256
+    ]
+   }
+  },
+  "monsters": {
+   "amppari": {
+    "path": "monsters/ikonit/amppari.png",
+    "confidence": "high",
+    "evidence": "same file name in monsters/ikonit; icon looked at"
+   },
+   "cyborg": {
+    "path": "monsters/ikonit/cyborg.png",
+    "confidence": "high",
+    "evidence": "same file name in monsters/ikonit; icon looked at"
+   },
+   "cyborgboss": {
+    "path": "monsters/ikonit/cyborgboss.png",
+    "confidence": "high",
+    "evidence": "same file name in monsters/ikonit; icon looked at"
+   },
+   "executioner": {
+    "path": "monsters/ikonit/executioner.png",
+    "confidence": "high",
+    "evidence": "same file name in monsters/ikonit; icon looked at"
+   },
+   "forestwitch": {
+    "path": "monsters/ikonit/forestwitch.png",
+    "confidence": "high",
+    "evidence": "same file name in monsters/ikonit; icon looked at"
+   },
+   "icegiant": {
+    "path": "monsters/ikonit/icegiant.png",
+    "confidence": "high",
+    "evidence": "same file name in monsters/ikonit; icon looked at"
+   },
+   "jester": {
+    "path": "monsters/ikonit/jester.png",
+    "confidence": "high",
+    "evidence": "same file name in monsters/ikonit; icon looked at"
+   },
+   "king": {
+    "path": "monsters/ikonit/king.png",
+    "confidence": "high",
+    "evidence": "same file name in monsters/ikonit; icon looked at"
+   },
+   "knight": {
+    "path": "monsters/ikonit/knight.png",
+    "confidence": "high",
+    "evidence": "same file name in monsters/ikonit; icon looked at"
+   },
+   "merchant": {
+    "path": "monsters/ikonit/merchant.png",
+    "confidence": "high",
+    "evidence": "same file name in monsters/ikonit; icon looked at",
+    "draw_size": [
+     64,
+     50
+    ]
+   },
+   "queenboss": {
+    "path": "monsters/ikonit/queenboss.png",
+    "confidence": "high",
+    "evidence": "same file name in monsters/ikonit; icon looked at"
+   },
+   "rollingsnowball": {
+    "path": "monsters/ikonit/rollingsnowball.png",
+    "confidence": "high",
+    "evidence": "same file name in monsters/ikonit; icon looked at"
+   },
+   "skeleton": {
+    "path": "monsters/ikonit/skeleton.png",
+    "confidence": "high",
+    "evidence": "same file name in monsters/ikonit; icon looked at"
+   },
+   "skeletonboss": {
+    "path": "monsters/ikonit/skeletonboss.png",
+    "confidence": "high",
+    "evidence": "same file name in monsters/ikonit; icon looked at"
+   },
+   "slimeskeleton": {
+    "path": "monsters/ikonit/slimeskeleton.png",
+    "confidence": "high",
+    "evidence": "same file name in monsters/ikonit; icon looked at",
+    "draw_size": [
+     64,
+     59
+    ]
+   },
+   "snowman": {
+    "path": "monsters/ikonit/snowman.png",
+    "confidence": "high",
+    "evidence": "same file name in monsters/ikonit; icon looked at"
+   },
+   "snowmanboss": {
+    "path": "monsters/ikonit/snowmanboss.png",
+    "confidence": "high",
+    "evidence": "same file name in monsters/ikonit; icon looked at"
+   },
+   "spider": {
+    "path": "monsters/ikonit/spider.png",
+    "confidence": "high",
+    "evidence": "same file name in monsters/ikonit; icon looked at"
+   },
+   "tribeboss": {
+    "path": "monsters/ikonit/tribeboss.png",
+    "confidence": "high",
+    "evidence": "same file name in monsters/ikonit; icon looked at",
+    "draw_size": [
+     82,
+     72
+    ]
+   },
+   "tribeguardian": {
+    "path": "monsters/ikonit/tribeguardian.png",
+    "confidence": "high",
+    "evidence": "same file name in monsters/ikonit; icon looked at"
+   },
+   "tribesoldier": {
+    "path": "monsters/ikonit/tribesoldier.png",
+    "confidence": "high",
+    "evidence": "same file name in monsters/ikonit; icon looked at"
+   },
+   "robottv": {
+    "path": "monsters/ikonit/robottv.png",
+    "confidence": "high",
+    "evidence": "same file name"
+   },
+   "lohari": {
+    "path": "monsters/ikonit/lohari-icon.png",
+    "confidence": "medium",
+    "evidence": "name + red/orange creature icon"
+   },
+   "orc": {
+    "path": "monsters/ikonit/orkki.png",
+    "confidence": "medium",
+    "evidence": "orkki=orc (Finnish); horned orc face"
+   },
+   "mummy": {
+    "path": "monsters/ikonit/sandmummy.png",
+    "confidence": "medium",
+    "evidence": "image shows a mummy head",
+    "draw_size": [
+     64,
+     64
+    ]
+   },
+   "sandmummy": {
+    "path": "monsters/ikonit/sandmummy.png",
+    "confidence": "high",
+    "evidence": "same name",
+    "draw_size": [
+     64,
+     64
+    ]
+   },
+   "ghostmonster": {
+    "path": "monsters/ikonit/ghost-icon.png",
+    "confidence": "medium",
+    "evidence": "white ghost icon"
+   },
+   "lurkingghost": {
+    "path": "monsters/ikonit/ghost-icon.png",
+    "confidence": "low",
+    "evidence": "GUESS: ghost icon",
+    "draw_size": [
+     51,
+     64
+    ]
+   },
+   "attractedghost": {
+    "path": "monsters/ikonit/ghost-icon.png",
+    "confidence": "low",
+    "evidence": "GUESS: ghost icon",
+    "draw_size": [
+     51,
+     64
+    ]
+   },
+   "ghostmonsterboss": {
+    "path": "monsters/ikonit/ghost-icon.png",
+    "confidence": "low",
+    "evidence": "GUESS"
+   },
+   "fakeghostboss": {
+    "path": "monsters/ikonit/fakeghost.png",
+    "confidence": "low",
+    "evidence": "name similarity",
+    "draw_size": [
+     64,
+     64
+    ]
+   },
+   "merchantboss": {
+    "path": "monsters/ikonit/merchantboss-icon.png",
+    "confidence": "medium",
+    "evidence": "name match"
+   },
+   "tumbleweedbig": {
+    "path": "monsters/ikonit/tumblah_big.png",
+    "confidence": "medium",
+    "evidence": "tumbleweed=tumblah (looks like it)"
+   },
+   "tumbleweedmedium": {
+    "path": "monsters/ikonit/tumblah_big.png",
+    "confidence": "low",
+    "evidence": "GUESS: no medium icon"
+   },
+   "tumbleweedsmall": {
+    "path": "monsters/ikonit/tumblah_small.png",
+    "confidence": "medium",
+    "evidence": "small tumbleweed icon"
+   },
+   "tumbleweedboss": {
+    "path": "monsters/ikonit/tumblah_big.png",
+    "confidence": "low",
+    "evidence": "GUESS",
+    "draw_size": [
+     64,
+     58
+    ]
+   },
+   "robotred": {
+    "path": "monsters/ikonit/robotRed.png",
+    "confidence": "medium",
+    "evidence": "same name, different case",
+    "draw_size": [
+     55,
+     55
+    ]
+   },
+   "queen": {
+    "path": "monsters/ikonit/queenboss.png",
+    "confidence": "low",
+    "evidence": "GUESS: no queen icon"
+   },
+   "mirrorman": {
+    "path": "monsters/ikonit/mimic.png",
+    "confidence": "low",
+    "evidence": "GUESS",
+    "draw_size": [
+     64,
+     57
+    ]
+   },
+   "cursedstatue": {
+    "path": "newtiles/sp/cursedstatue_sp.png",
+    "confidence": "medium",
+    "evidence": "same statue as the bomber tile cursedstatue_sp"
+   }
+  },
+  "powerups": {
+   "bombamount": {
+    "path": "levels/items/bombamount.png",
+    "confidence": "high",
+    "evidence": "same file name; icon looked at"
+   },
+   "bombpower": {
+    "path": "levels/items/bombpower.png",
+    "confidence": "high",
+    "evidence": "same file name; icon looked at"
+   },
+   "curse": {
+    "path": "levels/items/curse.png",
+    "confidence": "high",
+    "evidence": "same file name; icon looked at"
+   },
+   "speedup": {
+    "path": "levels/items/speedup.png",
+    "confidence": "high",
+    "evidence": "same file name; icon looked at"
+   },
+   "POWERUP_KICKBOMB": {
+    "path": "levels/items/powerup_kickbomb.png",
+    "confidence": "medium",
+    "evidence": "bomb + boot icon = kick"
+   },
+   "POWERUP_BOMBPIERCING": {
+    "path": "levels/items/powerup_piercing.png",
+    "confidence": "medium",
+    "evidence": "piercing arrow icon"
+   },
+   "POWERUP_ATTACKPOWER": {
+    "path": "singleplay/powerup_sword.png",
+    "confidence": "medium",
+    "evidence": "sword in shots HUD = attack"
+   },
+   "POWERUP_HEALTH": {
+    "path": "singleplay/powerup_heart.png",
+    "confidence": "medium",
+    "evidence": "heart in shots HUD = health"
+   },
+   "POWERUP_GOLD": {
+    "path": "levels/items/golditem.png",
+    "confidence": "medium",
+    "evidence": "gold bars icon"
+   },
+   "IMMORTAL_TEMPORARY": {
+    "path": "levels/items/forcefield_shield.png",
+    "confidence": "low",
+    "evidence": "GUESS: shield = temporary invincibility"
+   },
+   "SPECIAL_ITEM_FLYINGTNT": {
+    "path": "levels/items/flyingtnt2.png",
+    "confidence": "medium",
+    "evidence": "name + flying bomb icon"
+   },
+   "SPECIAL_ITEM_SLOWBOMB": {
+    "path": "levels/items/powerup_timeplus.png",
+    "confidence": "low",
+    "evidence": "GUESS: hourglass bomb"
+   },
+   "SPECIAL_ITEM_SMOKE": {
+    "path": "levels/items/powerup_special_smoke.png",
+    "confidence": "medium",
+    "evidence": "smoke canister icon"
+   },
+   "SPECIAL_ITEM_THROW": {
+    "path": "levels/items/throw.png",
+    "confidence": "medium",
+    "evidence": "bomb with wings = throw"
+   },
+   "SPECIAL_ITEM_TNT": {
+    "path": "levels/items/powerup_special_big.png",
+    "confidence": "medium",
+    "evidence": "dynamite bundle icon"
+   },
+   "special_item_stun": {
+    "path": "levels/items/powerup_special_stun.png",
+    "confidence": "high",
+    "evidence": "same name, stun icon"
+   }
+  }
+ },
+ "themes": {
+  "1": {
+   "label": "Grassland (world 1)",
+   "group": "grass",
+   "N": {
+    "stonebatch": 1,
+    "floor": 1,
+    "tentbatch": 1,
+    "water": 1,
+    "wateredges": 1,
+    "ramp": 1,
+    "elevatedfloor": 1,
+    "elevatedfront": 1,
+    "fence": 1
+   },
+   "bg": "bg/bg_grasslands.jpg",
+   "confidence": "medium",
+   "evidence": "VERIFIED by eye vs shots: stonebatch 1, floor 1, water 1, tentbatch 1 (orange brick), bg_grasslands; the rest (ramp/elevated/wateredges/fence 1) INFERRED: same grass+vine look"
+  },
+  "2": {
+   "label": "Desert / gold sand",
+   "group": "desert",
+   "N": {
+    "stonebatch": 2,
+    "floor": 10,
+    "tentbatch": 3,
+    "water": 6,
+    "wateredges": 2,
+    "ramp": 2,
+    "elevatedfloor": 2,
+    "elevatedfront": 2,
+    "fence": 11
+   },
+   "bg": "bg/bg_egypt.jpg",
+   "confidence": "low",
+   "evidence": "GUESS from colour: gold stone, sand floor, cactus/dry branches, sand-coloured ramp family #2"
+  },
+  "3": {
+   "label": "Haunted / graveyard",
+   "group": "haunted",
+   "N": {
+    "stonebatch": 3,
+    "floor": 5,
+    "tentbatch": 11,
+    "water": 3,
+    "wateredges": 4,
+    "ramp": 3,
+    "elevatedfloor": 3,
+    "elevatedfront": 3,
+    "fence": 5
+   },
+   "bg": "bg/bg_hauntedcastle.jpg",
+   "confidence": "low",
+   "evidence": "GUESS from look: tombstone stone, dark cobble, dead trees+pumpkin; lib has RedForge_World3_HauntedCastle"
+  },
+  "4": {
+   "label": "Winter / snow",
+   "group": "winter",
+   "N": {
+    "stonebatch": 10,
+    "floor": 19,
+    "tentbatch": 9,
+    "water": 7,
+    "wateredges": 3,
+    "ramp": 4,
+    "elevatedfloor": 4,
+    "elevatedfront": 4,
+    "fence": 3
+   },
+   "bg": "bg/bg_wintervalley.jpg",
+   "confidence": "low",
+   "evidence": "INFERRED: elevatedfloor 4 (clouds) is the same cloud pattern as floor 19; snow stone/trees/igloo; lib has themewinterquest"
+  },
+  "5": {
+   "label": "Canyon / Arizona (terracotta)",
+   "group": "canyon",
+   "N": {
+    "stonebatch": 21,
+    "floor": 22,
+    "tentbatch": 6,
+    "water": 1,
+    "wateredges": 13,
+    "ramp": 5,
+    "elevatedfloor": 5,
+    "elevatedfront": 5,
+    "fence": 11
+   },
+   "bg": "bg/bg_desert.jpg",
+   "confidence": "low",
+   "evidence": "INFERRED: elevatedfloor 5 is the same peach pattern as floor 22; brown canyon stone; barrels/hay; lib has worlds/arizona; water 1 is a placeholder"
+  },
+  "6": {
+   "label": "Ice crystal",
+   "group": "ice",
+   "N": {
+    "stonebatch": 4,
+    "floor": 3,
+    "tentbatch": 12,
+    "water": 2,
+    "wateredges": 6,
+    "ramp": 6,
+    "elevatedfloor": 6,
+    "elevatedfront": 6,
+    "fence": 7
+   },
+   "bg": "bg/bg_revontulet.jpg",
+   "confidence": "low",
+   "evidence": "GUESS from colour: aqua ice stone, cyan ice floor (= elevatedfloor 6 look), crystals, ice-block edges"
+  },
+  "7": {
+   "label": "Robot / metal",
+   "group": "robot",
+   "N": {
+    "stonebatch": 5,
+    "floor": 9,
+    "tentbatch": 35,
+    "water": 10,
+    "wateredges": 9,
+    "ramp": 7,
+    "elevatedfloor": 7,
+    "elevatedfront": 7,
+    "fence": 8
+   },
+   "bg": "bg/bg_robotdominion.jpg",
+   "confidence": "low",
+   "evidence": "INFERRED: white metal stone, pale panel floor 9 = elevatedfloor 7 look, sci-fi machines; lib has themerobotquest / RedForge_World6_Bombertronica"
+  },
+  "8": {
+   "label": "Volcanic / dark red",
+   "group": "volcano",
+   "N": {
+    "stonebatch": 9,
+    "floor": 13,
+    "tentbatch": 28,
+    "water": 5,
+    "wateredges": 8,
+    "ramp": 8,
+    "elevatedfloor": 8,
+    "elevatedfront": 8,
+    "fence": 10
+   },
+   "bg": "bg/bg_cursedcastle.jpg",
+   "confidence": "low",
+   "evidence": "INFERRED: dark red scales floor 13 = elevatedfloor 8 look; lava water/edges; background is a GUESS"
+  },
+  "9": {
+   "label": "Medieval castle",
+   "group": "medieval",
+   "N": {
+    "stonebatch": 32,
+    "floor": 12,
+    "tentbatch": 4,
+    "water": 1,
+    "wateredges": 11,
+    "ramp": 7,
+    "elevatedfloor": 3,
+    "elevatedfront": 3,
+    "fence": 11
+   },
+   "bg": "bg/bg_medievalkingdom.jpg",
+   "confidence": "low",
+   "evidence": "GUESS: grey castle brick, cobble floor, tournament tents; lib has thememedievalquest; quest2_30 objective names medievalkingsecretboss (VERIFIED)"
+  },
+  "10": {
+   "label": "Tropical / jungle",
+   "group": "jungle",
+   "N": {
+    "stonebatch": 7,
+    "floor": 4,
+    "tentbatch": 14,
+    "water": 4,
+    "wateredges": 14,
+    "ramp": 1,
+    "elevatedfloor": 1,
+    "elevatedfront": 1,
+    "fence": 4
+   },
+   "bg": "bg/bg_jungle.jpg",
+   "confidence": "low",
+   "evidence": "GUESS from look: leafy bush stone, emerald floor, palms; lib has themetropicalquest"
+  },
+  "11": {
+   "label": "Underwater (world 5)",
+   "group": "underwater",
+   "N": {
+    "stonebatch": 16,
+    "floor": 11,
+    "tentbatch": 7,
+    "water": 10,
+    "wateredges": 4,
+    "ramp": 6,
+    "elevatedfloor": 9,
+    "elevatedfront": 6,
+    "fence": 7
+   },
+   "bg": "bg/bg_underwater.jpg",
+   "confidence": "low",
+   "evidence": "GUESS from look: blue seaweed stone, blue water-swirl floor, coral; lib has RedForge_World5_SubBombs and worlds/underwater"
+  }
+ },
+ "theme_candidates": {
+  "note": "Labelled look of every numbered set (judged by eye), for a manual theme picker in the editor. Numbers are independent per set.",
+  "stonebatch": {
+   "1": "grass-world beige stone",
+   "2": "gold sand blocks",
+   "3": "graveyard tombstones",
+   "4": "aqua ice",
+   "5": "white metal",
+   "6": "wood planks",
+   "7": "leafy bush w/ flowers",
+   "8": "snow + igloo",
+   "9": "dark cracked rock",
+   "10": "icy snow",
+   "11": "grey stone w/ vines",
+   "12": "aqua ice 2",
+   "13": "beach sand+shell",
+   "14": "garden hedge",
+   "15": "cake (chocolate/strawberry)",
+   "16": "underwater seaweed",
+   "17": "red brick (decor)",
+   "18": "clouds",
+   "19": "purple neon",
+   "20": "pale ruins pillars",
+   "21": "brown canyon",
+   "22": "steampunk machines",
+   "23": "bookshelf wood",
+   "24": "blue brick",
+   "25": "purple marble",
+   "26": "red brick skulls",
+   "27": "green leaf",
+   "28": "bookshelf wood 2",
+   "29": "arcade machines",
+   "30": "green leaf 2",
+   "31": "deep green bush",
+   "32": "grey castle brick",
+   "33": "tan temple glyphs",
+   "34": "teal temple",
+   "35": "speakers/disco",
+   "36": "picnic table",
+   "37": "pastel candy",
+   "38": "green neon",
+   "39": "blue neon"
+  },
+  "floor": {
+   "1": "grass checker",
+   "2": "gold cobble",
+   "3": "cyan ice",
+   "4": "emerald grass",
+   "5": "dark blue cobble+moss",
+   "6": "wood planks",
+   "7": "grey metal planks",
+   "8": "dark teal cobble",
+   "9": "pale panels",
+   "10": "sand dunes",
+   "11": "blue water swirl",
+   "12": "grey cobble",
+   "13": "dark red scales",
+   "14": "pale blue leaves",
+   "15": "wood planks 2",
+   "16": "navy planks",
+   "17": "dark slate tiles",
+   "18": "blue-grey cobble",
+   "19": "sky clouds",
+   "20": "dark navy",
+   "21": "red lava rock",
+   "22": "peach pattern",
+   "23": "dark tiles white lines",
+   "24": "deep blue grass",
+   "25": "black cobble",
+   "26": "white-grey checker",
+   "27": "gold grass checker",
+   "28": "purple tiles",
+   "29": "green stripes grass",
+   "30": "grass checker 2",
+   "31": "neon disco tiles",
+   "32": "cookies",
+   "33": "dark green tiles",
+   "34": "teal tiles"
+  },
+  "water": {
+   "1": "teal",
+   "2": "cyan",
+   "3": "dark teal",
+   "4": "emerald",
+   "5": "lava",
+   "6": "sandy mud",
+   "7": "light blue",
+   "8": "acid green",
+   "9": "black smoke",
+   "10": "deep cyan",
+   "11": "magenta",
+   "12": "pink",
+   "13": "green slime",
+   "14": "purple goo"
+  },
+  "tentbatch": {
+   "1": "orange brick boxes",
+   "2": "yellow lamp/capsule",
+   "3": "dry branches+cactus",
+   "4": "circus tents",
+   "5": "snowy bushes",
+   "6": "barrels/sacks/hay",
+   "7": "red coral",
+   "8": "branches+cactus 2",
+   "9": "snow trees+igloo",
+   "10": "bookshelf/ghost sheet/armchair",
+   "11": "dead trees+pumpkin",
+   "12": "crystals",
+   "13": "frozen trees+igloo",
+   "14": "palms+umbrella",
+   "15": "jungle plants",
+   "16": "balloons/gift/cupcake",
+   "17": "barrels+cannonballs",
+   "18": "green barrel/plant",
+   "19": "trash/hedge/mailbox",
+   "20": "tiny flowers",
+   "21": "blue capsule",
+   "22": "potted palm",
+   "23": "vases/obelisk/anubis",
+   "24": "lamp/scrolls/barrel",
+   "25": "armchair/gramophone",
+   "26": "tyres/traffic cone",
+   "27": "dark creepy plants",
+   "28": "toxic barrels",
+   "29": "wooden crate",
+   "30": "chair/books",
+   "31": "cannon/balloons",
+   "32": "mushrooms/autumn trees",
+   "33": "snow pines",
+   "34": "lab tubes/flask",
+   "35": "sci-fi barrels/machines",
+   "36": "sports balls/trophy",
+   "37": "grass/pines",
+   "38": "disco ball",
+   "39": "chair/sign/plant",
+   "40": "purple brick boxes",
+   "41": "lollipops/candy",
+   "42": "sci-fi machines",
+   "43": "yellow toxic barrels",
+   "44": "purple toxic barrels/flask"
+  },
+  "ramp": {
+   "1": "grass vines",
+   "2": "gold sand",
+   "3": "purple vines",
+   "4": "snow cloud",
+   "5": "terracotta",
+   "6": "aqua ice",
+   "7": "metal glass rails",
+   "8": "dark red/black"
+  },
+  "elevatedfloor": {
+   "1": "beige cobble",
+   "2": "gold sand",
+   "3": "blue-grey cobble",
+   "4": "sky clouds",
+   "5": "peach pattern",
+   "6": "cyan ice",
+   "7": "pale panels",
+   "8": "dark red scales",
+   "9": "teal tiles"
+  },
+  "wateredges": {
+   "1": "green vines",
+   "2": "gold",
+   "3": "snow clouds",
+   "4": "dark blue leaves",
+   "5": "black/blank",
+   "6": "ice blocks",
+   "7": "sand rocks",
+   "8": "lava",
+   "9": "black bricks",
+   "10": "snow clouds 2",
+   "11": "purple bricks",
+   "12": "dark red",
+   "13": "orange bricks",
+   "14": "blue leaves",
+   "15": "gold leaves"
+  },
+  "fence": {
+   "1": "wood rail",
+   "2": "dark wood rail",
+   "3": "snowy wood",
+   "4": "leaf hedge",
+   "5": "grey stone gate",
+   "6": "red cloth",
+   "7": "aqua glass",
+   "8": "cyan cyber panel",
+   "9": "red-green flag",
+   "10": "lava",
+   "11": "beige brick wall",
+   "12": "pennant garland",
+   "13": "pirate skull flag",
+   "14": "teal skull flag",
+   "15": "hazard barrier",
+   "16": "purple-teal flag",
+   "17": "rainbow ribbon",
+   "18": "red X banner",
+   "19": "VIP rope",
+   "20": "sun emblem",
+   "21": "copper pipes",
+   "22": "dark driftwood",
+   "23": "green slime",
+   "24": "party garland",
+   "25": "driftwood",
+   "26": "purple pipes",
+   "27": "mint slime",
+   "28": "sports banner",
+   "29": "teal bricks",
+   "30": "rainbow glass",
+   "31": "red cloth 2",
+   "32": "rainbow ribbon 2",
+   "33": "green pipes"
+  }
+ },
+ "level_theme_hint": {
+  "note": "INFERRED, from lib_clues strings + monsters in sample levels; the level files themselves carry NO theme key (checked all 16 samples). Use only as the editor's default pick.",
+  "by_folder_prefix": {
+   "mapfilesworld1": {
+    "theme": "1",
+    "confidence": "high",
+    "evidence": "shots of world 1 match theme 1"
+   },
+   "mapfilesworld2": {
+    "theme": "5",
+    "confidence": "low",
+    "evidence": "lib has worlds/arizona; world2name achievement strings"
+   },
+   "mapfilesworld3": {
+    "theme": "3",
+    "confidence": "low",
+    "evidence": "lib: RedForge_World3_HauntedCastle"
+   },
+   "mapfilesworld4": {
+    "theme": "4",
+    "confidence": "low",
+    "evidence": "lib: RedForge_World4_InTheArctic (could be 6 ice)"
+   },
+   "mapfilesworld5": {
+    "theme": "11",
+    "confidence": "low",
+    "evidence": "lib: RedForge_World5_SubBombs"
+   },
+   "mapfilesquest/": {
+    "theme": "7",
+    "confidence": "medium",
+    "evidence": "lib: themerobotquest:qt_lvl_comp1 (quest 1)"
+   },
+   "mapfilesquest2": {
+    "theme": "9",
+    "confidence": "medium",
+    "evidence": "lib: thememedievalquest:qt_lvl_comp2; quest2_30 boss = medievalkingsecretboss"
+   },
+   "mapfilesquest3": {
+    "theme": "4",
+    "confidence": "medium",
+    "evidence": "lib: themewinterquest:qt_lvl_comp3"
+   },
+   "mapfilesquest4": {
+    "theme": "10",
+    "candidates": [
+     "10",
+     "2"
+    ],
+    "confidence": "low",
+    "evidence": "samples use tribesoldier/tribeguardian (tiki) + tumbleweeds: tropical or desert quest"
+   },
+   "mapfilesquest5": {
+    "theme": "2",
+    "candidates": [
+     "2",
+     "10"
+    ],
+    "confidence": "low",
+    "evidence": "the remaining one of tropical/desert quest"
+   },
+   "mapfilesquest6": {
+    "theme": "3",
+    "confidence": "low",
+    "evidence": "lib has ghostquest; samples have statueAmount and no monsters"
+   }
+  }
+ },
+ "editor_only": [
+  "tags"
+ ],
+ "unresolved": [
+  "bomber/playerstart1",
+  "bomber/minkeypos",
+  "bomber/k",
+  "monsters/tuliotus",
+  "monsters/woodman",
+  "monsters/zombie",
+  "monsters/robotmini",
+  "monsters/robotspider",
+  "monsters/tribecaster",
+  "monsters/frankenstein",
+  "monsters/stomper",
+  "monsters/bounty_1..5",
+  "monsters/magmaboss",
+  "monsters/bossfrank",
+  "monsters/bosseve",
+  "monsters/statueboss",
+  "monsters/shamanboss",
+  "monsters/medievalkingsecretboss"
+ ],
+ "unresolved_policy": {
+  "draw": "colored square + 2-letter label (first two letters of the name)",
+  "purpose": {
+   "bomber/playerstart1": "player spawn marker (INFERRED: 614 uses, always 1 per level, no texture)",
+   "bomber/minkeypos": "key position marker (GUESS: 'min key pos' = place where the key may appear; 72 uses)",
+   "bomber/k": "unknown tile 'k' (GUESS: leftover/icon-only)",
+   "monsters/tuliotus": "fire creature (GUESS: Finnish tuli = fire)",
+   "monsters/woodman": "wooden man monster (GUESS from name)",
+   "monsters/zombie": "zombie monster",
+   "monsters/robotmini": "small robot (GUESS)",
+   "monsters/robotspider": "robot spider (GUESS)",
+   "monsters/tribecaster": "tribe caster / shaman (tribe quest monster)",
+   "monsters/frankenstein": "frankenstein monster (GUESS)",
+   "monsters/stomper": "stomper monster (GUESS)",
+   "monsters/bounty_1..5": "bounty target monsters 1-5 (GUESS)",
+   "monsters/magmaboss": "lava boss",
+   "monsters/bossfrank": "boss (frank)",
+   "monsters/bosseve": "boss (eve)",
+   "monsters/statueboss": "statue boss",
+   "monsters/shamanboss": "shaman boss",
+   "monsters/medievalkingsecretboss": "secret boss of the medieval quest (VERIFIED: objective of mapfilesquest2/30)"
+  }
+ }
+}
