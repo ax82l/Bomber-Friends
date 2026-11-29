@@ -27,7 +27,10 @@ struct Size { float w, h; };
 struct Rect { float x, y, w, h; };
 
 static char g_pkg[160] = "com.hyperkani.bomberfriends";
-static std::string g_filesDir;  // <app>/files/editor/
+// <app>/files/editor/ - MUST be constructed before any constructor function runs, otherwise the dynamic initializer of this
+// std::string runs AFTER bf_init() and silently resets it to "" (this broke saving and the search-path guard in v3.1; found by C).
+static std::string g_filesDir __attribute__((init_priority(101)));
+static void ensure_files_dir() { if (g_filesDir.empty()) g_filesDir = std::string("/data/data/") + g_pkg + "/files/editor/"; }
 
 static struct timespec g_t0;
 static long ms_since_start() {

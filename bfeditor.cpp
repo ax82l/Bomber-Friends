@@ -123,6 +123,7 @@ static bool hook_slot(void* h, const char* name, void* repl, TouchFn* orig) {
 
 // ---------- runs on the game's own (GL) thread ----------
 static void on_cocos_thread(void* h, void* dir) {
+    ensure_files_dir();
     blog("on_cocos_thread: running");
     resolve_api(h);
     g_dir = dir;
@@ -148,6 +149,7 @@ static void on_cocos_thread(void* h, void* dir) {
 }
 
 static void worker() {
+    ensure_files_dir();
     blog("=== BFEditor v3.1 === worker started, pid %d", (int)getpid());
     void* h = nullptr;
     for (int i = 0; i < 120 && !h; i++) {
@@ -192,6 +194,7 @@ static void* thread_main(void*) { worker(); return nullptr; }
 // ---------- early "look in our folder first" guard ----------
 typedef const std::vector<std::string>& (*FUGetSP)(void*);
 static void* guard_main(void*) {
+    ensure_files_dir();
     void* h = nullptr;
     for (int i = 0; i < 1200 && !h; i++) { h = dlopen("libMyGame.so", RTLD_NOW | RTLD_NOLOAD); if (!h) usleep(100000); }
     if (!h) { blog("[GUARD] libMyGame.so never appeared"); return nullptr; }
