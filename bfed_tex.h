@@ -19,7 +19,7 @@ struct Entry {
     float frameW = 0; int frame = 0; bool native = false; // spec 1.2: the file is a horizontal STRIP of frames of width frameW; draw frame #frame. frame_w wins over src_rect.
                                                          // native = draw at the frame's own pixel size (frameW x file height), not scaled to the dev size.
 };
-struct Theme { std::string id, label, bg; std::map<std::string, int> N; };
+struct Theme { std::string id, label, bg, confidence; std::map<std::string, int> N; };   // confidence: "high" / "medium" / "low" (B's own rating of how sure the theme guess is)
 struct TexMap {
     bool loaded = false;
     std::map<std::string, Entry> e;  // key = "<tileset>/<tile name>"
@@ -81,6 +81,7 @@ inline bool parse(const std::string& text, TexMap& out, std::string& err) {
             T.id = th->keys[i];
             if (J* l = t.find("label")) if (l->t == J::Str) T.label = l->s;
             if (J* b = t.find("bg")) if (b->t == J::Str) T.bg = b->s;
+            if (J* cf = t.find("confidence")) if (cf->t == J::Str) T.confidence = cf->s;
             if (J* n = t.find("N")) if (n->t == J::Obj) for (size_t q = 0; q < n->keys.size(); q++) if (n->vals[q].t == J::Num) T.N[n->keys[q]] = n->vals[q].inum();
             m.themes.push_back(T);
         }
@@ -106,6 +107,9 @@ inline std::string resolve_path(const Entry& e, const Theme* th) {
     while ((pos = p.find("{N}")) != std::string::npos) p.replace(pos, 3, std::to_string(it->second));
     return p;
 }
+
+// the info bar marks themes that are not rated high/medium (unknown = low)
+inline bool theme_is_guess(const Theme& t) { return t.confidence != "high" && t.confidence != "medium"; }
 
 // ---- rule R1: every tile is drawn at its dev size with its bottom-left corner on the bottom-left corner of its cell (extends up and right) ----
 struct Box { float x, y, w, h; };   // map-local units, y up

@@ -6,6 +6,7 @@
 #include "bfed_view.h"
 #include "bfed_undo.h"
 #include "bfed_tex.h"
+#include "bfed_levels.h"
 #include <chrono>
 
 // ======================================================================
@@ -14,13 +15,12 @@
 namespace ed {
 
 enum { ACT_CLEAR = 10, ACT_LOAD, ACT_MODE, ACT_SAVE, ACT_RESTORE, ACT_ERASER, ACT_PGUP, ACT_PGDN,
-       ACT_PANPAINT = 20, ACT_UNDO, ACT_REDO, ACT_FIT, ACT_ZOUT, ACT_ZIN, ACT_GRID, ACT_THEME, ACT_LAY = 40 /* 40..44 */, ACT_PAL = 100 };
+       ACT_PANPAINT = 20, ACT_UNDO, ACT_REDO, ACT_FIT, ACT_ZOUT, ACT_ZIN, ACT_GRID, ACT_THEME, ACT_PICK, ACT_RECT, ACT_FILL, ACT_LAY = 40 /* 40..44 */, ACT_TAB = 50 /* 50..54 */, ACT_PAL = 100 };
 struct Btn { float x, y, w, h; int id; };
 struct Def { int gid; std::string set, sub, base; float dw = 0, dh = 0; };  // dw/dh = dev size (imagewidth/imageheight of the level's tileset)
 
 static const char* LN[5] = {"ground", "tiles", "monsters", "extras_and_items", "tags"};
 static const char* SEG[10] = {"abcdef", "bc", "abdeg", "abcdg", "bcfg", "acdfg", "acdefg", "abc", "abcdefg", "abcdfg"};
-static const int MODES[5] = {0, 2, 4, 5, 6};  // 0 = world levels, others = quest folders
 
 static bool open = false;
 static void* root = nullptr;
@@ -44,7 +44,7 @@ static edu::Stroke stroke;
 static std::map<int, void*> indNodes, lblNodes;
 
 // touch state. role: how this finger is used right now
-enum { R_PAINT, R_PAN, R_GESTURE, R_IGNORE };
+enum { R_PAINT, R_PAN, R_GESTURE, R_IGNORE, R_RECT };
 struct Fng { int id; float x, y; int role; };
 static std::vector<Fng> fng;
 static int lastC = -1, lastR = -1;
@@ -64,7 +64,21 @@ static std::vector<int> data[5];
 static std::vector<void*> cellNodes[5];
 
 // UI state
-static int number = 1, modeI = 0, page = 0, tool = -1;
+static int number = 1, famI = 0, page = 0, tool = -1;   // famI = level group (edl::FAM index)
+static int tab = 0;               // palette tab: 0 blocks, 1 floor, 2 monsters, 3 items, 4 tags
+static int tmode = 0;             // tool mode: 0 paint, 1 pick (eyedropper), 2 rectangle fill, 3 bucket fill
+static float rxp = 0;             // left edge of the right panel (the tab column)
+static const char* TAB_SET[5] = {"bomber", "floor", "monsters", "powerups", "tags"};
+static const char* TAB_LBL[5] = {"BLOCK", "FLOOR", "MON", "ITEM", "TAG"};
+static std::vector<int> palList;  // indices into `defs` shown in the current tab
+static bool brOpen = false;       // level-group browser
+static int brPage = 0;
+static std::vector<Btn> brBtns;
+static std::vector<void*> brNodes;
+static int rcC0 = -1, rcR0 = -1, rcC1 = -1, rcR1 = -1;   // rectangle tool: start and current cell
+static void* rectNode = nullptr;  // rectangle preview (child of the map container)
+static const Def* def_for(int gid);
+static void close_browser();
 static std::vector<Def> defs;
 static std::map<int, int> gidToDef;
 
@@ -405,7 +419,12 @@ static void update_info() {
         s = "#" + std::to_string(curNumber) + "   " + rel + "   " + std::to_string(GW) + "x" + std::to_string(GH) + "   ";
         s += dirty ? "* MODIFIED *" : (hasCopy ? "[saved copy]" : "[original]");
     } else s = "No level loaded";
-    if (const edt::Theme* t = cur_theme()) { s += "   |   theme " + t->id; if (!t->label.empty()) s += ": " + t->label; }
+    {
+        static const char* TM[4] = {"", " [PICK]", " [RECT]", " [FILL]"};
+        std::string tn = tool < 0 ? "none" : tool == 0 ? "eraser" : (def_for(tool) ? def_for(tool)->base : std::string("?"));
+        s += "   |   tool: " + tn + TM[tmode < 0 || tmode > 3 ? 0 : tmode];
+    }
+    if (const edt::Theme* t = cur_theme()) { s += "   |   theme " + t->id; if (!t->label.empty()) s += ": " + t->label; if (edt::theme_is_guess(*t)) s += " (guess)"; }
     infoStr = s;
     set_bar(infoPlate, infoText, H - 62, s, dirty ? Color4B{140, 80, 0, 215} : Color4B{0, 0, 0, 150});
 }
@@ -448,7 +467,7 @@ static int layer_for_set(const std::string& s) {
 }
 
 // ---- map container, view ----
-static void compute_vp() { vp = {lx + Lw + P * 0.4f, 20, rx - P * 0.4f, H - 20}; }
+static void compute_vp() { vp = {lx + Lw + P * 0.4f, 20, rxp - P * 0.4f, H - 20}; }
 static bool in_vp(float x, float y) { return x >= vp.x0 && x <= vp.x1 && y >= vp.y0 && y <= vp.y1; }
 static void apply_view() {
     if (!mapNode) return;
@@ -477,6 +496,7 @@ static void refresh_cell(int L, int idx) {
 static void destroy_map() {
     kill(mapNode);
     mapBg = gridNode = nullptr;
+    rectNode = nullptr; rcC0 = -1;   // children of the map container die with it
     for (int L = 0; L < 5; L++) { layerNode[L] = nullptr; cellNodes[L].clear(); }
 }
 static void build_map() {
@@ -508,19 +528,29 @@ static void build_map() {
 }
 
 // ---- palette ----
+static int tab_of_set(const std::string& set) { for (int i = 0; i < 5; i++) if (set == TAB_SET[i]) return i; return -1; }
+static void update_tools_ui() {
+    for (int k = 0; k < 5; k++) set_ind(ACT_TAB + k, tab == k ? C_ON : C_DIM);
+    set_ind(ACT_PICK, tmode == 1 ? C_ON : C_DIM);
+    set_ind(ACT_RECT, tmode == 2 ? C_ON : C_DIM);
+    set_ind(ACT_FILL, tmode == 3 ? C_ON : C_DIM);
+}
 static void build_palette() {
     kill_all(palNodes);
     palBtns.clear();
+    palList.clear();
+    for (size_t i = 0; i < defs.size(); i++) if (defs[i].set == TAB_SET[tab]) palList.push_back((int)i);
     const int perPage = 12;
-    int pages = (int)((defs.size() + perPage - 1) / perPage);
+    int pages = (int)((palList.size() + perPage - 1) / perPage);
     if (pages < 1) pages = 1;
     if (page >= pages) page = pages - 1;
     if (page < 0) page = 0;
     for (int k = 0; k < perPage; k++) {
-        size_t di = (size_t)page * perPage + k;
-        if (di >= defs.size()) break;
+        size_t li = (size_t)page * perPage + k;
+        if (li >= palList.size()) break;
+        size_t di = (size_t)palList[li];
         float x = rx + (k % 2) * (P + gap), y = H - P * 1.3f - (k / 2) * (P + gap);
-        if (defs[di].gid == tool) { void* s = rect(layer, x - 4, y - 4, P + 8, P + 8, {255, 220, 0, 255}, 9); if (s) palNodes.push_back(s); }
+        if (defs[di].gid == tool) { void* sp = rect(layer, x - 4, y - 4, P + 8, P + 8, {255, 220, 0, 255}, 9); if (sp) palNodes.push_back(sp); }
         void* bg = rect(layer, x, y, P, P, {58, 62, 76, 255}, 10);
         if (bg) palNodes.push_back(bg);
         void* t = make_icon(layer, &defs[di], P * 0.86f, x + P / 2, y + P / 2, 11);
@@ -530,14 +560,6 @@ static void build_palette() {
 }
 
 // ---- level loading / saving ----
-static std::vector<std::string> candidates() {
-    std::string s = std::to_string(number) + ".json";
-    int mode = MODES[modeI];
-    if (mode == 0)
-        return {"mapfilesworld1/test1/" + s, "mapfilesworld2/test1/" + s, "mapfilesworld2/" + s, "mapfilesworld3/" + s,
-                "mapfilesworld4/" + s, "mapfilesworld5/" + s, "mapfilesworld7/" + s, "mapfilesbonuslevels/" + s};
-    return {"mapfilesquest" + std::to_string(mode) + "/" + s};
-}
 static void parse_image(const std::string& im, std::string& sub, std::string& base) {
     size_t p = im.find("images/");
     std::string rest = p == std::string::npos ? im.substr(im.find_last_of('/') == std::string::npos ? 0 : im.find_last_of('/') + 1) : im.substr(p + 7);
@@ -594,13 +616,19 @@ static bool parse_level(const std::string& text, std::string& why) {
     return true;
 }
 static bool load_level() {
+    if (brOpen) close_browser();
     load_texture_map();   // re-read every time: the human can drop a new texture_map.json into the editor folder without rebuilding
     update_theme_ui();    // the theme number on the button follows the (possibly new) map
     if (!A.fuInst || !A.fuGetString || !A.fuIsExist) { blog("[ED] file API missing"); set_status({220, 40, 40, 255}); set_msg("LOAD FAILED: the game's file API is not available", 3); return false; }
     void* fu = A.fuInst();
     std::string found;
-    for (auto& c : candidates()) if (A.fuIsExist(fu, c)) { found = c; break; }
-    if (found.empty()) { blog("[ED] level %d not found (mode %d)", number, MODES[modeI]); set_status({220, 40, 40, 255}); set_msg("Level " + std::to_string(number) + " not found (mode " + std::to_string(MODES[modeI]) + ")", 3); return false; }
+    const edl::Family& fam = edl::FAM[famI];
+    if (const char* pth = edl::find(famI, number)) found = pth;
+    if (found.empty()) {
+        std::string m = "Level " + std::to_string(number) + " is not in " + fam.name + " (it has " + std::to_string(fam.count) + " levels: " + std::to_string(fam.first) + " to " + std::to_string(fam.last) + ")";
+        blog("[ED] %s", m.c_str()); set_status({220, 40, 40, 255}); set_msg(m, 3); return false;
+    }
+    if (!A.fuIsExist(fu, found)) { blog("[ED] %s is not in the APK", found.c_str()); set_status({220, 40, 40, 255}); set_msg(found + " is not in the game files", 3); return false; }
     std::string text = A.fuGetString(fu, found);
     bool hasOverride = file_exists(g_filesDir + found);
     std::string why;
@@ -670,7 +698,58 @@ static void restore_level() {
 static bool hit(const Btn& b, float x, float y) { return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }
 static void refresh_display() {
     draw_number(dispNodes, layer, number, lx + P * 0.15f, H - P * 1.25f + P * 0.12f, P * 0.76f, C_WHITE, 12);
-    draw_number(modeNodes, layer, MODES[modeI], lx + P * 0.27f, H - P * 2.5f + P * 0.18f, P * 0.64f, C_WHITE, 12);
+}
+// the purple button shows the short name of the level group (digits = its index when text is unavailable)
+static void update_family_btn() {
+    kill_all(modeNodes);
+    set_label(ACT_MODE, edl::FAM[famI].shortName);
+    if (!lblNodes.count(ACT_MODE)) draw_number(modeNodes, layer, famI + 1, lx + P * 0.15f, H - P * 2.5f + P * 0.18f, P * 0.64f, C_WHITE, 12);
+}
+// level-group browser: a full-panel list of every group of levels with its number range (opened by the purple button)
+static void build_browser() {
+    kill_all(brNodes);
+    brBtns.clear();
+    float x0 = vp.x0, y0 = vp.y0, w = vp.x1 - vp.x0, h = vp.y1 - vp.y0;
+    if (void* pl = rect(layer, x0, y0, w, h, {18, 20, 30, 252}, 15)) brNodes.push_back(pl);
+    const int cols = 3, rows = 7, per = cols * rows;
+    float bh = 100, g = 14, bw = (w - (cols + 1) * g) / cols;
+    int pages = (edl::NFAM + per - 1) / per;
+    if (brPage >= pages) brPage = pages - 1;
+    if (brPage < 0) brPage = 0;
+    if (void* t = text(layer, "Choose a level group   (page " + std::to_string(brPage + 1) + "/" + std::to_string(pages) + ")", x0 + w / 2, y0 + h - 36, 30, 17)) brNodes.push_back(t);
+    float top = y0 + h - 70;
+    for (int k = 0; k < per; k++) {
+        int i = brPage * per + k;
+        if (i >= edl::NFAM) break;
+        const edl::Family& f = edl::FAM[i];
+        float bx = x0 + g + (k % cols) * (bw + g), by = top - (k / cols + 1) * (bh + g) + g;
+        Color4B col = i == famI ? Color4B{200, 160, 0, 255} : f.supported ? Color4B{58, 62, 76, 255} : Color4B{45, 45, 50, 255};
+        if (void* r = rect(layer, bx, by, bw, bh, col, 16)) brNodes.push_back(r);
+        std::string lab = std::string(f.name) + "   " + std::to_string(f.first) + "-" + std::to_string(f.last);
+        void* t = text(layer, lab, bx + bw / 2, by + bh / 2, 28, 17);
+        if (t) brNodes.push_back(t); else draw_number(brNodes, layer, i + 1, bx + 20, by + 14, bh - 28, C_WHITE, 17);
+        brBtns.push_back({bx, by, bw, bh, i});
+    }
+    struct F { float x; const char* lbl; int id; Color4B col; };
+    const F fb[3] = {{x0 + g, "<  PREV", -2, {0, 120, 160, 255}}, {x0 + g + 260, "NEXT  >", -3, {0, 120, 160, 255}}, {x0 + w - g - 240, "CLOSE", -1, {160, 50, 50, 255}}};
+    for (auto& f : fb) {
+        if (void* r = rect(layer, f.x, y0 + g, f.id == -1 ? 240.f : 246.f, 100, f.col, 16)) brNodes.push_back(r);
+        if (void* t = text(layer, f.lbl, f.x + (f.id == -1 ? 120.f : 123.f), y0 + g + 50, 30, 17)) brNodes.push_back(t);
+        brBtns.push_back({f.x, y0 + g, f.id == -1 ? 240.f : 246.f, 100, f.id});
+    }
+}
+static void close_browser() { brOpen = false; kill_all(brNodes); brBtns.clear(); }
+static void br_tap(int id) {
+    const int per = 21;
+    if (id == -1) { close_browser(); return; }
+    if (id == -2) { brPage--; build_browser(); return; }
+    if (id == -3) { brPage++; build_browser(); return; }
+    if (id < 0 || id >= edl::NFAM) return;
+    const edl::Family& f = edl::FAM[id];
+    if (!f.supported) { set_msg(std::string(f.name) + ": the game keeps these levels as .txt files, the editor cannot open them yet", 2); return; }
+    famI = id; number = f.first; brPage = id / per;
+    refresh_display(); update_family_btn(); close_browser();
+    set_msg(std::string(f.name) + ": " + std::to_string(f.count) + " levels (" + std::to_string(f.first) + " to " + std::to_string(f.last) + "). Number set to " + std::to_string(f.first) + " - press LOAD", 1);
 }
 // ---- editing (every change goes through here so undo/redo sees it) ----
 static void set_cell(int L, int idx, int v) {
@@ -730,11 +809,123 @@ static void paint_point(float x, float y) {
     lastC = c; lastR = r;
 }
 
+// ---- tools: eyedropper, rectangle, bucket ----
+static std::string def_name(int g) { const Def* d = def_for(g); return d ? d->base + " (" + d->set + ")" : std::string("tile ") + std::to_string(g); }
+static void show_tool_in_palette() {   // switch to the tab and page that contain the selected tile
+    const Def* d = def_for(tool);
+    if (d) { int t = tab_of_set(d->set); if (t >= 0) tab = t; }
+    page = 0; build_palette();
+    for (size_t li = 0; li < palList.size(); li++) if (defs[(size_t)palList[li]].gid == tool) { page = (int)li / 12; break; }
+    build_palette();
+    update_tools_ui();
+}
+static void set_tool(int g) {
+    tool = g;
+    build_palette(); update_info();
+}
+static void set_tmode(int m) {
+    tmode = tmode == m ? 0 : m;
+    if (tmode) { panMode = false; update_mode_ui(); }
+    update_tools_ui(); update_info();
+    static const char* msgs[4] = {"Paint mode", "Eyedropper: tap a tile on the map to pick it", "Rectangle: drag over the map to fill an area with the selected tile", "Bucket: tap an area to fill all connected cells of the same tile"};
+    set_msg(msgs[tmode], 0);
+}
+static bool cell_under(float x, float y, int& c, int& r) { return loaded && in_vp(x, y) && edv::cell_at(view, GW, GH, x, y, c, r); }
+static void clamp_cell(float x, float y, int& c, int& r) {   // nearest cell, also when the finger is outside the map (rectangle drag)
+    edv::Pt l = edv::to_local(view, x, y);
+    c = (int)std::floor(l.x / edv::CELLU); int rb = (int)std::floor(l.y / edv::CELLU);
+    c = std::min(std::max(c, 0), GW - 1); rb = std::min(std::max(rb, 0), GH - 1);
+    r = GH - 1 - rb;
+}
+static void do_pick(float x, float y) {
+    int c, r;
+    if (!cell_under(x, y, c, r)) { set_msg("Tap a cell inside the map", 0); return; }
+    int idx = r * GW + c;
+    for (int L = 4; L >= 0; L--) {
+        if (!vis[L] || layerIdx[L] < 0) continue;
+        int g = data[L][idx];
+        if (!g) continue;
+        tool = g; tmode = 0;
+        show_tool_in_palette(); update_info();
+        set_msg("Picked " + def_name(g) + " from the " + LN[L] + " layer", 1);
+        return;
+    }
+    set_msg("Nothing to pick here: the cell is empty", 0);
+}
+static void do_bucket(float x, float y) {
+    int c, r;
+    if (!cell_under(x, y, c, r)) { set_msg("Tap a cell inside the map", 0); return; }
+    if (tool < 0) { set_msg("Pick a tile first (palette) or the eraser", 2); return; }
+    int idx0 = r * GW + c, L = -1, nv = 0;
+    if (tool == 0) {
+        for (int l = 4; l >= 1; l--) if (vis[l] && data[l][idx0]) { L = l; break; }
+        if (L < 0) { set_msg("Nothing to erase here: the cell is empty", 0); return; }
+    } else {
+        const Def* d = def_for(tool);
+        if (!d) return;
+        L = layer_for_set(d->set); nv = tool;
+        if (layerIdx[L] < 0) { set_msg(std::string("This level has no ") + LN[L] + " layer", 3); return; }
+        if (!vis[L]) { set_msg(std::string("The ") + LN[L] + " layer is hidden: turn it on first", 2); return; }
+    }
+    int v0 = data[L][idx0];
+    if (v0 == nv) { set_msg("The cell already has that: nothing to fill", 0); return; }
+    stroke.clear();
+    std::vector<int> st{idx0};
+    std::vector<char> seen((size_t)GW * GH, 0);
+    seen[(size_t)idx0] = 1;
+    int n = 0;
+    while (!st.empty()) {
+        int i = st.back(); st.pop_back();
+        rec_set(L, i, nv); n++;
+        int ci = i % GW, ri = i / GW;
+        int nb[4] = {ci > 0 ? i - 1 : -1, ci + 1 < GW ? i + 1 : -1, ri > 0 ? i - GW : -1, ri + 1 < GH ? i + GW : -1};
+        for (int q : nb) if (q >= 0 && !seen[(size_t)q] && data[L][q] == v0) { seen[(size_t)q] = 1; st.push_back(q); }
+    }
+    end_stroke();
+    set_msg(tool == 0 ? "Erased " + std::to_string(n) + " cells (one undo step)" : "Filled " + std::to_string(n) + " cells with " + def_name(tool) + " (one undo step)", 1);
+}
+static void rect_overlay() {
+    kill(rectNode);
+    if (rcC0 < 0 || !mapNode) return;
+    int c0 = std::min(rcC0, rcC1), c1 = std::max(rcC0, rcC1), r0 = std::min(rcR0, rcR1), r1 = std::max(rcR0, rcR1);
+    rectNode = rect(mapNode, c0 * edv::CELLU, (GH - 1 - r1) * edv::CELLU, (c1 - c0 + 1) * edv::CELLU, (r1 - r0 + 1) * edv::CELLU, {255, 220, 0, 90}, 9);
+}
+static void rect_begin(float x, float y) {
+    int c, r;
+    clamp_cell(x, y, c, r);
+    rcC0 = rcC1 = c; rcR0 = rcR1 = r;
+    rect_overlay();
+}
+static void rect_move(float x, float y) {
+    int c, r;
+    clamp_cell(x, y, c, r);
+    if (c != rcC1 || r != rcR1) { rcC1 = c; rcR1 = r; rect_overlay(); }
+}
+static void rect_cancel() { kill(rectNode); rcC0 = -1; }
+static void rect_commit() {
+    if (rcC0 < 0) return;
+    int c0 = std::min(rcC0, rcC1), c1 = std::max(rcC0, rcC1), r0 = std::min(rcR0, rcR1), r1 = std::max(rcR0, rcR1);
+    kill(rectNode); rcC0 = -1;
+    stroke.clear();
+    for (int r = r0; r <= r1; r++) for (int c = c0; c <= c1; c++) paint_cell(c, r);
+    size_t n = stroke.size();
+    end_stroke();
+    std::string area = std::to_string(c1 - c0 + 1) + "x" + std::to_string(r1 - r0 + 1);
+    if (n == 0) set_msg("Rectangle " + area + ": nothing changed (same tile already there, or the layer is hidden)", 2);
+    else set_msg((tool == 0 ? "Erased in a " : "Filled a ") + area + " area: " + std::to_string(n) + " cells changed (one undo step)", 1);
+}
+
 static void act(int id) {
     if (id != confId) confId = -1;   // a tap on anything else cancels a pending "tap again"
     if (id >= ACT_PAL) {
         size_t di = (size_t)(id - ACT_PAL);
-        if (di < defs.size()) { tool = defs[di].gid; build_palette(); }
+        if (di < defs.size()) { set_tool(defs[di].gid); set_msg("Selected: " + def_name(tool), 0); }
+        return;
+    }
+    if (id >= ACT_TAB && id < ACT_TAB + 5) {
+        tab = id - ACT_TAB; page = 0;
+        build_palette(); update_tools_ui();
+        set_msg(palList.empty() ? std::string("This level has no ") + TAB_LBL[tab] + " tiles" : std::string(TAB_LBL[tab]) + ": " + std::to_string(palList.size()) + " tiles", 0);
         return;
     }
     if (id >= ACT_LAY && id < ACT_LAY + 5) {
@@ -746,7 +937,10 @@ static void act(int id) {
     }
     switch (id) {
         case ACT_CLEAR: number = 0; refresh_display(); break;
-        case ACT_MODE: modeI = (modeI + 1) % 5; refresh_display(); break;
+        case ACT_MODE:
+            if (brOpen) close_browser();
+            else { brOpen = true; brPage = famI / 21; build_browser(); }
+            break;
         case ACT_LOAD:
             if (loaded && dirty && !confirm(ACT_LOAD, "Unsaved changes - tap LOAD again to discard")) break;
             load_level();
@@ -756,10 +950,22 @@ static void act(int id) {
             save_level();
             break;
         case ACT_RESTORE: restore_level(); break;
-        case ACT_ERASER: tool = 0; build_palette(); break;
-        case ACT_PGUP: page--; build_palette(); break;
-        case ACT_PGDN: page++; build_palette(); break;
-        case ACT_PANPAINT: panMode = !panMode; update_mode_ui(); break;
+        case ACT_ERASER: set_tool(0); set_msg("Eraser: removes blocks / monsters / items / tags on the visible layers (never the floor)", 0); break;
+        case ACT_PGUP: case ACT_PGDN: {
+            page += id == ACT_PGDN ? 1 : -1;
+            build_palette();
+            int pages = std::max(1, ((int)palList.size() + 11) / 12);
+            set_msg(std::string(TAB_LBL[tab]) + ": page " + std::to_string(page + 1) + " of " + std::to_string(pages), 0);
+            break;
+        }
+        case ACT_PANPAINT:
+            panMode = !panMode;
+            if (panMode && tmode) { tmode = 0; update_tools_ui(); update_info(); }
+            update_mode_ui();
+            break;
+        case ACT_PICK: set_tmode(1); break;
+        case ACT_RECT: set_tmode(2); break;
+        case ACT_FILL: set_tmode(3); break;
         case ACT_UNDO: if (loaded) do_undo(); break;
         case ACT_REDO: if (loaded) do_redo(); break;
         case ACT_FIT: if (loaded) fit_view(); break;
@@ -807,11 +1013,18 @@ static void touch_begin(int id, float x, float y) {
     }
     for (auto& b : btns) if (hit(b, x, y)) { act(b.id); return; }
     for (auto& b : palBtns) if (hit(b, x, y)) { act(b.id); return; }
+    if (brOpen) { for (auto& b : brBtns) if (hit(b, x, y)) { br_tap(b.id); return; } return; }   // the browser eats every other touch
     if (!loaded || !in_vp(x, y) || find_fng(id)) return;
     if (fng.empty()) {
-        fng.push_back({id, x, y, panMode ? R_PAN : R_PAINT});
-        if (!panMode) { stroke.clear(); lastC = lastR = -1; paint_point(x, y); }
+        if (panMode) fng.push_back({id, x, y, R_PAN});
+        else if (tmode == 1) { fng.push_back({id, x, y, R_IGNORE}); do_pick(x, y); }
+        else if (tmode == 3) { fng.push_back({id, x, y, R_IGNORE}); do_bucket(x, y); }
+        else if (tmode == 2) {
+            if (tool < 0) { fng.push_back({id, x, y, R_IGNORE}); set_msg("Pick a tile first (palette) or the eraser", 2); }
+            else { fng.push_back({id, x, y, R_RECT}); rect_begin(x, y); }
+        } else { fng.push_back({id, x, y, R_PAINT}); stroke.clear(); lastC = lastR = -1; paint_point(x, y); }
     } else if (fng.size() == 1) {
+        if (fng[0].role == R_RECT) rect_cancel();   // a second finger cancels a rectangle
         end_stroke();  // a second finger finishes any paint stroke; from now on it is a gesture
         fng[0].role = R_GESTURE;
         fng.push_back({id, x, y, R_GESTURE});
@@ -829,6 +1042,7 @@ static void touch_move(int id, float x, float y) {
         edv::clamp_pan(view, vp, GW, GH);
         apply_view();
     } else if (f->role == R_PAINT) paint_point(x, y);
+    else if (f->role == R_RECT) rect_move(x, y);
     else if (f->role == R_GESTURE) gesture_update(false);
 }
 static void touch_end(int id) {
@@ -836,6 +1050,7 @@ static void touch_end(int id) {
     if (!f) return;
     int role = f->role;
     if (role == R_PAINT) { end_stroke(); lastC = lastR = -1; }
+    if (role == R_RECT) rect_commit();
     fng.erase(fng.begin() + (f - fng.data()));
     if (role == R_GESTURE) {
         // the other gesture finger stays down: it pans in pan mode, otherwise it is ignored (it must not start painting)
@@ -858,7 +1073,7 @@ static void toggle() {
 
 static void build_ui(void* rootNode, float w, float h) {
     root = rootNode; W = w; H = h;
-    P = H * 0.085f; gap = P * 0.12f; Lw = 3 * P + 2 * gap; rx = W - (2 * P + gap) - 20;
+    P = H * 0.085f; gap = P * 0.12f; Lw = 3 * P + 2 * gap; rx = W - (2 * P + gap) - 20; rxp = rx - (P + gap);
     textOk = !file_exists(g_filesDir + "no_text");
     if (textOk && A.labelCreate && file_exists(g_filesDir + "text_probe")) {
         // the previous run died before its first text finished rendering -> never try again automatically
@@ -873,7 +1088,7 @@ static void build_ui(void* rootNode, float w, float h) {
     compute_vp();
     // opaque side panels: the (zoomed) map is hidden under them, so it only shows in the middle
     rect(layer, 0, 0, lx + Lw + P * 0.2f, H, {28, 31, 42, 255}, 4);
-    rect(layer, rx - P * 0.2f, 0, W - (rx - P * 0.2f), H, {28, 31, 42, 255}, 4);
+    rect(layer, rxp - P * 0.2f, 0, W - (rxp - P * 0.2f), H, {28, 31, 42, 255}, 4);
     // number display + mode button
     rect(layer, lx, H - P * 1.25f, Lw, P, C_PANEL, 6);
     add_btn(lx, H - P * 2.5f, P, P, {120, 60, 200, 255}, ACT_MODE, -1);
@@ -913,8 +1128,16 @@ static void build_ui(void* rootNode, float w, float h) {
         float palBottom = H - P * 1.3f - 5 * (P + gap), pageTop = py + P * 0.9f;
         g_toggle = {rx, (palBottom + pageTop) / 2 - 45.f, 90.f, 90.f};
     }
+    {   // tab column (left of the palette) and the area tools
+        for (int k = 0; k < 5; k++) { add_btn(rxp, H - P * 1.3f - k * (P + gap), P, P, {70, 76, 94, 255}, ACT_TAB + k, -1); set_label(ACT_TAB + k, TAB_LBL[k]); }
+        add_btn(rxp, H - P * 1.3f - 5 * (P + gap), P, P, {0, 150, 130, 255}, ACT_PICK, -1); set_label(ACT_PICK, "PICK");
+        add_btn(rxp, py, P, P, {150, 110, 0, 255}, ACT_RECT, -1); set_label(ACT_RECT, "RECT");
+        add_btn(rxp, 20 + P + gap, P, P, {120, 70, 170, 255}, ACT_FILL, -1); set_label(ACT_FILL, "FILL");
+        update_tools_ui();
+    }
     set_status({70, 70, 70, 255});
     refresh_display();
+    update_family_btn();
     load_texture_map();
     update_theme_ui();
     set_msg(texInfo, texKind);
