@@ -1,0 +1,57 @@
+# lib_queries.txt  -  edited by the Lead, read by ci/scripts/lib_analyze.py (workflow "Analyze lib")
+# Sections: [strings] [functions] [disasm] [sizes].  '#' = comment, empty lines ignored.
+# [strings]  : exact text as it appears in the library's rodata. For each: which functions reference it.
+#              prefix a line with ~ to match any string that CONTAINS the text.
+# [functions]: demangled-name SUBSTRING (case-sensitive). For each match: callers and callees.
+# [disasm]   : demangled-name SUBSTRING, or addr:0x1234ab. Writes the disassembly of up to 3 matches each.
+# [sizes]    : one line "top N" (N largest functions) and/or "tiny N" (functions of <= N bytes).
+
+[strings]
+GOTO_DOOR
+COLLECT_ITEMS
+KILL_MONSTERS
+SAVE_PERSON
+DESTROY
+wallsAmountPercentage
+monstertypes
+animals
+statueAmount
+constantStorm
+READING MAP FILE FAILED, WOT???
+MAP_LENGTH_IS_WRONG
+gm_paused
+no_tiletex_found
+invalid_tiletype
+mapfilesbonuslevels/testmap.json
+curse_nopower
+curse_dropbombs
+
+[functions]
+MapFileReader::readFile(
+MapFileReader::readFileFromEditorJson(
+MapFileReader::readFileConvertedJson(
+MapFileReader::readFileBasicTxt(
+MapFileReader::handleObjectives(
+getObjectiveEnumFromString
+GameScreen::loadNewGameLayerOnTopOfOldOne
+GameLayer::createNewMapOnTopOfTheOldOne
+GameScreen::resetToNewMatch
+GameScreen::setSinglePlayerLevel_HaxForTutorial
+GameScreen::setSpecificTiletypeOrNegativeIfNone
+GameLayer::pauseGame
+cocos2d::Director::replaceScene
+cocos2d::Director::pushScene
+
+[disasm]
+getObjectiveEnumFromString
+MapFileReader::handleObjectives(
+getMonsterDataForWorld(
+GameModel::getDefaultDamageAmountForThisWorld
+GameModel::getTileType
+ModelTile::getRandomSeedFromThisTile
+CampaignMapGenerator::populateMapOriginal
+GameScreen::setSpecificTiletypeOrNegativeIfNone
+
+[sizes]
+top 300
+tiny 24
