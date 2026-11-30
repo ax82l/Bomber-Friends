@@ -1,0 +1,63 @@
+name: Analyze lib
+
+# Manual. Text analysis of lib/armeabi-v7a/libMyGame.so with binutils (objdump for ARM, readelf, c++filt) + Python.
+# Reads lib_queries.txt from the repo (edited by the Lead), writes lib-analysis.zip (each text file < 5 MB)
+# as a Release asset (tag: lib-analysis) and as an artifact. Needs in the repo root: lib_analyze.py, lib_queries.txt
+# Why binutils and not Ghidra: no JVM / 1 GB download, runs in minutes, plain text output, handles Thumb/ARM and PLT names.
+# (Ghidra headless can be added later if decompiled C is needed.)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Get the scripts from the repo
+        uses: actions/checkout@v4
+
+      - name: Download the APK from the release tagged v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v1 --repo "${{ github.repository }}" --pattern "*.apk" -O game.apk
+
+      - name: Extract the library
+        run: |
+          unzip -j -o game.apk "lib/armeabi-v7a/libMyGame.so" -d lib
+          ls -l lib
+
+      - name: Install ARM binutils
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq binutils-arm-linux-gnueabihf
+          arm-linux-gnueabihf-objdump --version | head -1
+
+      - name: Run the analysis
+        run: |
+          mkdir -p out
+          python3 lib_analyze.py lib/libMyGame.so lib_queries.txt out
+          ls -lR out | head -60
+          du -sh out
+
+      - name: Zip the results
+        run: |
+          cd out && zip -r -q ../lib-analysis.zip . && cd ..
+          ls -l lib-analysis.zip
+
+      - name: Publish as a Release asset (tag lib-analysis)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view lib-analysis --repo "${{ github.repository }}" >/dev/null 2>&1 || gh release create lib-analysis --repo "${{ github.repository }}" --title "lib analysis" --notes "Text analysis output of the native library. Delete after downloading."
+          gh release upload lib-analysis lib-analysis.zip --repo "${{ github.repository }}" --clobber
+
+      - name: Also keep a copy as an artifact (3 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: lib-analysis
+          path: out
+          retention-days: 3

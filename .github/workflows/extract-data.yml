@@ -1,0 +1,53 @@
+name: Extract data files
+
+# Manual. Extracts every NON-MEDIA data file of the original APK (assets/) into data-files.zip and publishes it as a
+# Release asset (tag: data-files). Needs in the repo root: pick_data_files.py
+# NOTE: the zip contains game data files (levels, Spine json, language xml...). Keep the repository PRIVATE and delete the
+# release "data-files" after downloading.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the scripts from the repo
+        uses: actions/checkout@v4
+
+      - name: Download the APK from the release tagged v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v1 --repo "${{ github.repository }}" --pattern "*.apk" -O game.apk
+
+      - name: Unpack assets
+        run: |
+          mkdir -p apk_unz out
+          unzip -q -o game.apk "assets/*" -d apk_unz
+          find apk_unz/assets -type f | wc -l
+
+      - name: Pick the data files (no media, no ad-SDK files)
+        run: python3 pick_data_files.py apk_unz/assets out 25 2
+
+      - name: Show the result
+        run: |
+          ls -l out
+          head -5 out/data-files_manifest.txt
+          head -40 out/data-files_skipped.txt
+
+      - name: Publish as a Release asset (tag data-files)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view data-files --repo "${{ github.repository }}" >/dev/null 2>&1 || gh release create data-files --repo "${{ github.repository }}" --title "data files" --notes "Extracted APK data files for analysis. Delete after downloading."
+          gh release upload data-files out/data-files.zip out/data-files_manifest.txt out/data-files_skipped.txt --repo "${{ github.repository }}" --clobber
+
+      - name: Also keep a copy as an artifact (3 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: data-files
+          path: out
+          retention-days: 3
