@@ -4,12 +4,12 @@ Text analysis of an ARM32 .so using binutils only (readelf, objdump, c++filt). O
   diagnostics.txt strings_xrefs.txt callgraph.txt function_sizes.txt disasm/<name>.txt
 Best effort: string references are resolved for the usual PIC patterns (ldr rX,[pc,#n] + add rX,pc ; movw/movt + add rX,pc ;
 absolute literal). Calls are taken from bl/blx/b.w targets (objdump names PLT stubs as <sym@plt>)."""
-import sys, os, re, struct, subprocess, collections
+import sys, os, re, struct, subprocess, collections, bisect
 
 CAP = 4_500_000
 HDR = re.compile(r"^([0-9a-f]+) <(.+)>:$")
 INS = re.compile(r"^\s*([0-9a-f]+):\t(.*)$")
-CALL = re.compile(r"^(bl|blx|b\.w|b|bx)\s+[0-9a-f]+ <([^>+]+)(?:\+0x[0-9a-f]+)?>")
+CALL = re.compile(r"^(bl|blx|b\.w|b|bx)\s+([0-9a-f]+) <([^>+]+)(?:\+0x([0-9a-f]+))?>")
 LDRPC = re.compile(r"^ldr(?:\.w)?\s+(r\d+|ip|sl|fp|lr),\s*\[pc,\s*#-?\d+\].*?\(\s*([0-9a-f]+)\s*<")
 ADDPC = re.compile(r"^add(?:\.w)?\s+(r\d+|ip|sl|fp),\s*pc(?:,\s*(r\d+|ip))?\s*(?:[;@].*)?$")
 MOVW = re.compile(r"^movw\s+(r\d+|ip),\s*#(\d+)")
@@ -55,6 +55,34 @@ def load_segments(so):
     return segs
 
 
+
+def make_reader(segs):
+    """readw(vaddr) -> 32-bit little-endian word taken from the ELF FILE BYTES (PT_LOAD vaddr -> offset), or None"""
+    ss = sorted(segs, key=lambda x: x[0]); starts = [x[0] for x in ss]
+
+    def readw(va):
+        i = bisect.bisect_right(starts, va) - 1
+        if i < 0: return None
+        base, b = ss[i]; off = va - base
+        if 0 <= off and off + 4 <= len(b): return struct.unpack_from("<I", b, off)[0]
+        return None
+    return readw
+
+
+def make_namer(funcs):
+    """call target address -> NAMED function only if it is a symbol start or lies inside a symbol's size; else local_<hex>.
+    (objdump labels 'nearest symbol + offset', which names unsymbolised helpers wrongly.)"""
+    starts = sorted(funcs)
+
+    def name_of(t):
+        i = bisect.bisect_right(starts, t & ~1) - 1
+        if i >= 0:
+            a = starts[i]
+            if (t & ~1) < a + funcs[a][1]: return funcs[a][0]
+        return "local_%x" % t
+    return name_of
+
+
 def find_strings(segs, queries):
     """queries: [(text, contains)] -> {text: [addr,...]}; matches 'text\\0' at any offset (also merged suffixes)"""
     res = {}
@@ -78,12 +106,14 @@ def find_strings(segs, queries):
     return res
 
 
-def parse_dis(lines, funcs, wanted):
+def parse_dis(lines, funcs, wanted, readw=None):
     """Streaming parse of objdump -d text. Returns callers, callees, strxrefs, stats"""
     callees = collections.defaultdict(set); callers = collections.defaultdict(set)
     strx = collections.defaultdict(set)
     st = collections.Counter()
-    cur = None; thumb = True; ev = []; words = {}
+    cur = None; thumb = True; ev = []
+    name_of = make_namer(funcs)
+    readw = readw or (lambda va: None)
 
     def flush():
         if cur is None: return
@@ -91,7 +121,8 @@ def parse_dis(lines, funcs, wanted):
         for e in ev:
             if e[0] == "ldr":
                 _, addr, rd, L = e
-                if L in words: regs[rd] = words[L]; st["ldr_literal_resolved"] += 1
+                w = readw(L)                                   # the literal word comes from the ELF bytes, never from objdump text
+                if w is not None: regs[rd] = w; st["ldr_literal_resolved"] += 1
                 else: regs.pop(rd, None); st["ldr_literal_unresolved"] += 1
                 if rd in regs and regs[rd] in wanted: strx[regs[rd]].add(cur); st["abs_xref"] += 1
             elif e[0] == "movw": regs[e[2]] = e[3]
@@ -102,12 +133,13 @@ def parse_dis(lines, funcs, wanted):
                 if base is None: continue
                 t = (base + addr + (4 if thumb else 8)) & 0xFFFFFFFF
                 regs[rd] = t; st["pcrel_targets"] += 1
+                if readw(t) is not None: st["pcrel_targets_inside_image"] += 1
                 if t in wanted: strx[t].add(cur); st["pcrel_xref"] += 1
     for line in lines:
         line = line.rstrip("\n")
         m = HDR.match(line)
         if m:
-            flush(); ev = []; words = {}
+            flush(); ev = []
             a = int(m.group(1), 16); cur = m.group(2)
             thumb = funcs.get(a & ~1, (None, 0, True))[2]
             st["functions_seen"] += 1
@@ -115,14 +147,16 @@ def parse_dis(lines, funcs, wanted):
         m = INS.match(line)
         if not m or cur is None: continue
         addr = int(m.group(1), 16); txt = m.group(2).strip()
-        w = WORD.match(txt)
-        if w: words[addr] = int(w.group(1), 16); continue
         c = CALL.match(txt)
-        if c and c.group(2) != cur:
-            callee = c.group(2)
+        if c:
+            callee = c.group(3)
             if callee.endswith("@plt"): callee = callee[:-4]; st["calls_plt"] += 1
-            else: st["calls_direct"] += 1
-            callees[cur].add(callee); callers[callee].add(cur); continue
+            else:
+                callee = name_of(int(c.group(2), 16))
+                st["calls_local_unnamed" if callee.startswith("local_") else "calls_direct"] += 1
+            if callee != cur:
+                callees[cur].add(callee); callers[callee].add(cur)
+            continue
         l = LDRPC.match(txt)
         if l: ev.append(("ldr", addr, l.group(1), int(l.group(2), 16))); continue
         a2 = ADDPC.match(txt)
@@ -173,8 +207,9 @@ def main():
         subprocess.run([objdump, "-d", "-w", "--no-show-raw-insn", so], stdout=f, stderr=subprocess.DEVNULL)
     diag.append("disassembly: %d bytes" % os.path.getsize(dis_path))
     with open(dis_path, errors="replace") as f:
-        callers, callees, strx, st = parse_dis(f, funcs, wanted)
+        callers, callees, strx, st = parse_dis(f, funcs, wanted, make_reader(segs))
     os.remove(dis_path)                                   # keep the artifact small
+    diag.append("string queries with at least one resolved function reference: %d of %d" % (sum(1 for v in saddr.values() if any(strx.get(h) for h in v)), len(saddr)))
     diag.append("parser stats: " + ", ".join("%s=%d" % kv for kv in sorted(st.items())))
     mn2dem = lambda n: dem.get(n, n)
     # (a) strings
@@ -182,9 +217,10 @@ def main():
     addr2func = lambda x: x
     for text, contains in qs:
         hs = saddr[text]
-        o.append("### %s%s   addresses: %s" % ("~" if contains else "", text, ", ".join("0x%x" % h for h in hs) or "NOT FOUND"))
+        o.append("### %s%s   addresses (%d): %s%s" % ("~" if contains else "", text, len(hs), ", ".join("0x%x" % h for h in hs[:12]) or "NOT FOUND", " ..." if len(hs) > 12 else ""))
         fs = sorted({mn2dem(fn) for h in hs for fn in strx.get(h, ())})
-        o += ["    " + x for x in fs] or ["    (no function reference resolved - see diagnostics.txt: unresolved patterns are possible)"]
+        o += ["    " + x for x in fs[:60]] or ["    (no function reference resolved - see diagnostics.txt: unresolved patterns are possible)"]
+        if len(fs) > 60: o.append("    ... %d more functions" % (len(fs) - 60))
     open(os.path.join(out, "strings_xrefs.txt"), "w").write(cap("\n".join(o) + "\n"))
     # (b) callgraph
     def match(q):
@@ -192,15 +228,20 @@ def main():
             ad = int(q[5:], 16) & ~1
             return [(mn2dem(funcs[ad][0]), ad)] if ad in funcs else []
         return [(n, ad[0]) for n, ad in sorted(byname.items()) if q in n]
-    o = []
+    o = ["# Callers/callees are DIRECT calls only (bl/blx/b.w with an address). Virtual / indirect calls (blx rN, vtable) are invisible,",
+         "# so an empty callers list is normal. 'local_<addr>' = a branch target that is not inside any named function (outlined helper,",
+         "# e.g. a string compare/ctor); objdump would label it with the nearest symbol + offset, which is wrong and is NOT used.",
+         "# A leading '*' in lib_queries.txt [functions] lists up to 80 matches instead of 6."]
     for q in Q.get("functions", []):
+        full = q.startswith("*"); q = q[1:] if full else q
         ms = match(q)
         o.append("### %s   (%d match%s)" % (q, len(ms), "" if len(ms) == 1 else "es"))
-        for n, ad in ms[:6]:
+        for n, ad in ms[:80 if full else 6]:
             mn = funcs[ad][0]
+            cl = sorted(mn2dem(x) for x in callers.get(mn, ())); ce = sorted(mn2dem(x) for x in callees.get(mn, ()))
             o.append("  - %s @0x%x size=%d" % (n, ad, funcs[ad][1]))
-            o.append("    callers (%d): %s" % (len(callers.get(mn, ())), "; ".join(sorted(mn2dem(x) for x in callers.get(mn, ()))[:60])))
-            o.append("    callees (%d): %s" % (len(callees.get(mn, ())), "; ".join(sorted(mn2dem(x) for x in callees.get(mn, ()))[:80])))
+            o.append("    callers (%d): %s" % (len(cl), "; ".join(cl[:60]) if cl else "none found (direct calls only)"))
+            o.append("    callees (%d): %s" % (len(ce), "; ".join(ce[:80]) if ce else "none"))
     open(os.path.join(out, "callgraph.txt"), "w").write(cap("\n".join(o) + "\n"))
     # (c) disasm of requested functions
     for q in Q.get("disasm", []):

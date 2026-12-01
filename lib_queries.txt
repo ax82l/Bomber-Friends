@@ -2,7 +2,8 @@
 # Sections: [strings] [functions] [disasm] [sizes].  '#' = comment, empty lines ignored.
 # [strings]  : exact text as it appears in the library's rodata. For each: which functions reference it.
 #              prefix a line with ~ to match any string that CONTAINS the text.
-# [functions]: demangled-name SUBSTRING (case-sensitive). For each match: callers and callees.
+# [functions]: demangled-name SUBSTRING (case-sensitive). For each match: callers and callees (direct calls only).
+#              prefix a line with * to list up to 80 matches (default 6).
 # [disasm]   : demangled-name SUBSTRING, or addr:0x1234ab. Writes the disassembly of up to 3 matches each.
 # [sizes]    : one line "top N" (N largest functions) and/or "tiny N" (functions of <= N bytes).
 
@@ -25,6 +26,24 @@ invalid_tiletype
 mapfilesbonuslevels/testmap.json
 curse_nopower
 curse_dropbombs
+~wallsAmountPercentage
+~lavaAmount
+~slimeAmount
+~monsterBoxesAmount
+~undestroyableBoxesAmount
+~statueAmount
+~animals
+~monstertypes
+~objective
+~item1
+~linktag
+~curse_
+~editor
+~testmap
+~readFileFromEditorJson
+~invalid_tiletype
+~no_tiletex_found
+~MAP_LENGTH_IS_WRONG
 
 [functions]
 MapFileReader::readFile(
@@ -41,6 +60,14 @@ GameScreen::setSpecificTiletypeOrNegativeIfNone
 GameLayer::pauseGame
 cocos2d::Director::replaceScene
 cocos2d::Director::pushScene
+*MapFileReader::
+*MapEditorHelper
+isPlayersOwnLevelEnabled
+GameScreen::resetToNewMatch
+*LevelInfo::
+GameModel::getMerchantItemsFromMapLoader
+Helpers::xorObfuscate
+egaes256_decrypt_ecb
 
 [disasm]
 getObjectiveEnumFromString
@@ -51,6 +78,8 @@ GameModel::getTileType
 ModelTile::getRandomSeedFromThisTile
 CampaignMapGenerator::populateMapOriginal
 GameScreen::setSpecificTiletypeOrNegativeIfNone
+MapFileReader::readFileConvertedJson
+populateMonsterTypes
 
 [sizes]
 top 300
