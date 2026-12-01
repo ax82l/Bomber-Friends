@@ -5,6 +5,7 @@
 # [functions]: demangled-name SUBSTRING (case-sensitive). For each match: callers and callees (direct calls only).
 #              prefix a line with * to list up to 80 matches (default 6).
 # [disasm]   : demangled-name SUBSTRING, or addr:0x1234ab. Writes the disassembly of up to 3 matches each.
+# [strings_in]: demangled-name SUBSTRING. For each function (up to 3 matches): EVERY string literal it loads (add rX,pc / adr), in order of first use -> strings_in.txt
 # [sizes]    : one line "top N" (N largest functions) and/or "tiny N" (functions of <= N bytes).
 
 [strings]
@@ -37,6 +38,8 @@ curse_dropbombs
 ~objective
 ~item1
 ~linktag
+~mapfiles
+~theme
 ~curse_
 ~editor
 ~testmap
@@ -68,6 +71,11 @@ GameScreen::resetToNewMatch
 GameModel::getMerchantItemsFromMapLoader
 Helpers::xorObfuscate
 egaes256_decrypt_ecb
+egaes256_init
+cocos2d::FileUtils::getStringFromFile
+cocos2d::FileUtils::getDataFromFile
+CampaignMapGenerator::initMap(
+CampaignMapGenerator::populateMapOriginal
 
 [disasm]
 getObjectiveEnumFromString
@@ -80,7 +88,31 @@ CampaignMapGenerator::populateMapOriginal
 GameScreen::setSpecificTiletypeOrNegativeIfNone
 MapFileReader::readFileConvertedJson
 populateMonsterTypes
+MapFileReader::decodeAsciiMap
+getTileStateAndItem
+GameModel::setMapFromCharString
+MapFileReader::readPropertiesFromTileLayerInTisNewTiled_V_1_2
+MapEditorHelper::handleLever
+addr:0x1015b14
+addr:0x74d5a8
+MapFileReader::readFileBasicTxt
+MapFileReader::readFileFromEditorJson
+GameModel::getTagValueForTile
+CampaignMapGenerator::initMap(
+CampaignMapGenerator::initMapMainProcedure
 
 [sizes]
 top 300
 tiny 24
+
+# --- [strings_in] (TASK_B7): supported by lib_analyze.py since B-B7
+[strings_in]
+MapFileReader::readPropertiesFromTileLayerInTisNewTiled_V_1_2
+MapFileReader::readPropertiesFromTileLayerInTisOldTiled
+MapFileReader::decodeAsciiMap
+getTileStateAndItem
+MapFileReader::readFileBasicTxt
+MapFileReader::readFileFromEditorJson
+MapFileReader::readFileConvertedJson
+MapFileReader::handleObjectives
+GameModel::setMapFromCharString
