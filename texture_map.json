@@ -431,6 +431,586 @@
      64,
      89
     ]
+   },
+   "adooropen": {
+    "path": "tiles/sp/adooropen.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "beam_powersource": {
+    "path": "tiles/sp/beam_powersource.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "beam_powersource_glow": {
+    "path": "tiles/sp/beam_powersource_glow.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "beam_powersource_glow_yellow": {
+    "path": "tiles/sp/beam_powersource_glow_yellow.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "beam_powersource_off": {
+    "path": "tiles/sp/beam_powersource_off.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "beam_powersource_yellow": {
+    "path": "tiles/sp/beam_powersource_yellow.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "blacksmoker": {
+    "path": "tiles/sp/blacksmoker.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "doorclosed_metal": {
+    "path": "tiles/sp/doorclosed_metal.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "dooropen_metal": {
+    "path": "tiles/sp/dooropen_metal.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "floorrune0": {
+    "path": "tiles/sp/floorrune0.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "floorrune1": {
+    "path": "tiles/sp/floorrune1.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "floorrune2": {
+    "path": "tiles/sp/floorrune2.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "laava_deadly": {
+    "path": "tiles/sp/laava_deadly.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "laavakuplat": {
+    "path": "tiles/sp/laavakuplat.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "laavakuplat_deadly": {
+    "path": "tiles/sp/laavakuplat_deadly.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "laavakuplat_sininen": {
+    "path": "tiles/sp/laavakuplat_sininen.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "laavareuna": {
+    "path": "tiles/sp/laavareuna.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "laavareuna_aavikko": {
+    "path": "tiles/sp/laavareuna_aavikko.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "laavareuna_deadly": {
+    "path": "tiles/sp/laavareuna_deadly.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "laavareuna_halloween": {
+    "path": "tiles/sp/laavareuna_halloween.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "laavareuna_ice": {
+    "path": "tiles/sp/laavareuna_ice.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "laavareuna_linnasininen": {
+    "path": "tiles/sp/laavareuna_linnasininen.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "laavareuna_metal": {
+    "path": "tiles/sp/laavareuna_metal.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "laavareuna_puu": {
+    "path": "tiles/sp/laavareuna_puu.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "laavasininen": {
+    "path": "tiles/sp/laavasininen.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "luukku_auki_red": {
+    "path": "tiles/sp/luukku_auki_red.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "luukku_kiinni_oikea": {
+    "path": "tiles/sp/luukku_kiinni_oikea.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "luukku_kiinni_oikea_plate": {
+    "path": "tiles/sp/luukku_kiinni_oikea_plate.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "luukku_kiinni_oikea_purple": {
+    "path": "tiles/sp/luukku_kiinni_oikea_purple.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "luukku_kiinni_oikea_red": {
+    "path": "tiles/sp/luukku_kiinni_oikea_red.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "luukku_kiinni_red": {
+    "path": "tiles/sp/luukku_kiinni_red.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "luukku_kiinni_vasen": {
+    "path": "tiles/sp/luukku_kiinni_vasen.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "luukku_kiinni_vasen_plate": {
+    "path": "tiles/sp/luukku_kiinni_vasen_plate.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "luukku_kiinni_vasen_purple": {
+    "path": "tiles/sp/luukku_kiinni_vasen_purple.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "luukku_kiinni_vasen_red": {
+    "path": "tiles/sp/luukku_kiinni_vasen_red.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "magnet_base": {
+    "path": "tiles/sp/magnet_base.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "magnet_side": {
+    "path": "tiles/sp/magnet_side.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "magnet_up": {
+    "path": "tiles/sp/magnet_up.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "monsterportal_back": {
+    "path": "tiles/sp/monsterportal_back.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "monsterportal_back_robot": {
+    "path": "tiles/sp/monsterportal_back_robot.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "monsterportal_front": {
+    "path": "tiles/sp/monsterportal_front.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "monsterportal_front2": {
+    "path": "tiles/sp/monsterportal_front2.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "monsterportal_front2_robot": {
+    "path": "tiles/sp/monsterportal_front2_robot.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "monsterportal_front_robot": {
+    "path": "tiles/sp/monsterportal_front_robot.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "monsterportal_node": {
+    "path": "tiles/sp/monsterportal_node.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "piikit_alhaalla2": {
+    "path": "tiles/sp/piikit_alhaalla2.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "piikit_alhaalla3": {
+    "path": "tiles/sp/piikit_alhaalla3.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "piikit_ylhaalla2": {
+    "path": "tiles/sp/piikit_ylhaalla2.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "piikit_ylhaalla3": {
+    "path": "tiles/sp/piikit_ylhaalla3.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "robot_monsterportal": {
+    "path": "tiles/sp/robot_monsterportal.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "robot_monsterportal_new": {
+    "path": "tiles/sp/robot_monsterportal_new.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "robot_monsterportal_yellow": {
+    "path": "tiles/sp/robot_monsterportal_yellow.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "tynnyri_64_varjo": {
+    "path": "tiles/sp/tynnyri_64_varjo.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "vipu_oikea": {
+    "path": "tiles/sp/vipu_oikea.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "vipu_oikea2_underwaterfix": {
+    "path": "tiles/sp/vipu_oikea2_underwaterfix.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "vipu_oikea3": {
+    "path": "tiles/sp/vipu_oikea3.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "vipu_oikea4_underwaterfix": {
+    "path": "tiles/sp/vipu_oikea4_underwaterfix.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "vipu_oikea5": {
+    "path": "tiles/sp/vipu_oikea5.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "vipu_oikea6": {
+    "path": "tiles/sp/vipu_oikea6.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "vipu_oikea7": {
+    "path": "tiles/sp/vipu_oikea7.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "vipu_oikea8": {
+    "path": "tiles/sp/vipu_oikea8.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "vipu_oikea_purple": {
+    "path": "tiles/sp/vipu_oikea_purple.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "vipu_oikea_red": {
+    "path": "tiles/sp/vipu_oikea_red.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "vipu_vasen": {
+    "path": "tiles/sp/vipu_vasen.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "vipu_vasen2_underwaterfix": {
+    "path": "tiles/sp/vipu_vasen2_underwaterfix.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "vipu_vasen3": {
+    "path": "tiles/sp/vipu_vasen3.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "vipu_vasen4_underwaterfix": {
+    "path": "tiles/sp/vipu_vasen4_underwaterfix.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "vipu_vasen5": {
+    "path": "tiles/sp/vipu_vasen5.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "vipu_vasen6": {
+    "path": "tiles/sp/vipu_vasen6.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "vipu_vasen7": {
+    "path": "tiles/sp/vipu_vasen7.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "vipu_vasen8": {
+    "path": "tiles/sp/vipu_vasen8.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "vipu_vasen_break_purple": {
+    "path": "tiles/sp/vipu_vasen_break_purple.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "vipu_vasen_red": {
+    "path": "tiles/sp/vipu_vasen_red.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "ice_new": {
+    "path": "newtiles/sp/ice_new.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "laavareuna_aavikko_vaalea": {
+    "path": "newtiles/sp/laavareuna_aavikko_vaalea.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "laavareuna_ice_bad": {
+    "path": "newtiles/sp/laavareuna_ice_bad.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "laavareuna_underwater": {
+    "path": "newtiles/sp/laavareuna_underwater.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "laavareuna_winter": {
+    "path": "newtiles/sp/laavareuna_winter.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "pressure_btn_notpressed": {
+    "path": "newtiles/sp/pressure_btn_notpressed.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "pressure_btn_notpressed_purple": {
+    "path": "newtiles/sp/pressure_btn_notpressed_purple.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "pressure_btn_notpressed_robot": {
+    "path": "newtiles/sp/pressure_btn_notpressed_robot.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "pressure_btn_notpressed_trapdoor": {
+    "path": "newtiles/sp/pressure_btn_notpressed_trapdoor.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "pressure_btn_notpressed_trapdoor_robot": {
+    "path": "newtiles/sp/pressure_btn_notpressed_trapdoor_robot.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "pressure_btn_pressed": {
+    "path": "newtiles/sp/pressure_btn_pressed.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "pressure_btn_pressed_purple": {
+    "path": "newtiles/sp/pressure_btn_pressed_purple.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "pressure_btn_pressed_robot": {
+    "path": "newtiles/sp/pressure_btn_pressed_robot.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "pressure_btn_pressed_trapdoor": {
+    "path": "newtiles/sp/pressure_btn_pressed_trapdoor.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "sandstorm_nappi": {
+    "path": "newtiles/sp/sandstorm_nappi.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "sandstorm_nappi_down": {
+    "path": "newtiles/sp/sandstorm_nappi_down.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "sandstorm_nappi_left": {
+    "path": "newtiles/sp/sandstorm_nappi_left.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "sandstorm_nappi_pressed": {
+    "path": "newtiles/sp/sandstorm_nappi_pressed.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "sandstorm_nappi_right": {
+    "path": "newtiles/sp/sandstorm_nappi_right.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "sandstorm_nappi_up": {
+    "path": "newtiles/sp/sandstorm_nappi_up.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "slimeground": {
+    "path": "newtiles/sp/slimeground.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "slimeorange": {
+    "path": "newtiles/sp/slimeorange.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "underwater_highlight": {
+    "path": "newtiles/sp/underwater_highlight.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "Lahjapaketti1": {
+    "path": "newtiles/special/Lahjapaketti1.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "Lahjapaketti2": {
+    "path": "newtiles/special/Lahjapaketti2.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "Lahjapaketti3": {
+    "path": "newtiles/special/Lahjapaketti3.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "WaterLayerShadow": {
+    "path": "newtiles/special/WaterLayerShadow.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "WaterLayerTop": {
+    "path": "newtiles/special/WaterLayerTop.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "WaterLayerTop4": {
+    "path": "newtiles/special/WaterLayerTop4.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "beamtile": {
+    "path": "newtiles/special/beamtile.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "beamtile_glow": {
+    "path": "newtiles/special/beamtile_glow.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "beamtile_glow4": {
+    "path": "newtiles/special/beamtile_glow4.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "beamtile_off": {
+    "path": "newtiles/special/beamtile_off.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "followspot_1": {
+    "path": "newtiles/special/followspot_1.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "followspot_2": {
+    "path": "newtiles/special/followspot_2.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "karttirasia": {
+    "path": "newtiles/special/karttirasia.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "pinjata_normal": {
+    "path": "newtiles/special/pinjata_normal.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "pinjata_side": {
+    "path": "newtiles/special/pinjata_side.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "randombox_chest": {
+    "path": "newtiles/special/randombox_chest.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "randombox_curse": {
+    "path": "newtiles/special/randombox_curse.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "spotlight": {
+    "path": "newtiles/special/spotlight.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "talliceblock_crackling": {
+    "path": "newtiles/special/talliceblock_crackling.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "tykki": {
+    "path": "newtiles/special/tykki.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
    }
   },
   "floor": {
@@ -699,6 +1279,81 @@
     "path": "newtiles/sp/cursedstatue_sp.png",
     "confidence": "medium",
     "evidence": "same statue as the bomber tile cursedstatue_sp"
+   },
+   "fakeghost": {
+    "path": "monsters/ikonit/fakeghost.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "ghost-icon": {
+    "path": "monsters/ikonit/ghost-icon.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "ghostwriter": {
+    "path": "monsters/ikonit/ghostwriter.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "lohari-icon": {
+    "path": "monsters/ikonit/lohari-icon.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "merchantboss-icon": {
+    "path": "monsters/ikonit/merchantboss-icon.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "mimic": {
+    "path": "monsters/ikonit/mimic.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "orcleader": {
+    "path": "monsters/ikonit/orcleader.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "orkki": {
+    "path": "monsters/ikonit/orkki.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "powersource_icon": {
+    "path": "monsters/ikonit/powersource_icon.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "powersource_iconnn": {
+    "path": "monsters/ikonit/powersource_iconnn.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "questionicon": {
+    "path": "monsters/ikonit/questionicon.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "ragesnowman": {
+    "path": "monsters/ikonit/ragesnowman.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "tumblah_big": {
+    "path": "monsters/ikonit/tumblah_big.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "tumblah_big_ice": {
+    "path": "monsters/ikonit/tumblah_big_ice.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "tumblah_small": {
+    "path": "monsters/ikonit/tumblah_small.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
    }
   },
   "powerups": {
@@ -781,6 +1436,221 @@
     "path": "levels/items/powerup_special_stun.png",
     "confidence": "high",
     "evidence": "same name, stun icon"
+   },
+   "airstrike": {
+    "path": "levels/items/airstrike.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "bomb_line": {
+    "path": "levels/items/bomb_line.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "build_wall": {
+    "path": "levels/items/build_wall.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "cloud": {
+    "path": "levels/items/cloud.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "cursebomb": {
+    "path": "levels/items/cursebomb.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "darkness_bomb": {
+    "path": "levels/items/darkness_bomb.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "dud_bomb": {
+    "path": "levels/items/dud_bomb.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "emp": {
+    "path": "levels/items/emp.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "fastbomb": {
+    "path": "levels/items/fastbomb.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "flashbang": {
+    "path": "levels/items/flashbang.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "flyingtnt2": {
+    "path": "levels/items/flyingtnt2.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "forcefield_shield": {
+    "path": "levels/items/forcefield_shield.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "forcefieldbreak1": {
+    "path": "levels/items/forcefieldbreak1.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "forcefieldbreak2": {
+    "path": "levels/items/forcefieldbreak2.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "forcefieldbreak3": {
+    "path": "levels/items/forcefieldbreak3.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "golditem": {
+    "path": "levels/items/golditem.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "ice_bomb": {
+    "path": "levels/items/ice_bomb.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "leaf": {
+    "path": "levels/items/leaf.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "lifevest": {
+    "path": "levels/items/lifevest.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "mine_freeze": {
+    "path": "levels/items/mine_freeze.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "mine_normal": {
+    "path": "levels/items/mine_normal.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "napalm_bomb": {
+    "path": "levels/items/napalm_bomb.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "nuke": {
+    "path": "levels/items/nuke.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "pierce": {
+    "path": "levels/items/pierce.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "piercing_bomb": {
+    "path": "levels/items/piercing_bomb.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "powerup": {
+    "path": "levels/items/powerup.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "powerup_piercing": {
+    "path": "levels/items/powerup_piercing.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "powerup_special_big": {
+    "path": "levels/items/powerup_special_big.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "powerup_special_smoke": {
+    "path": "levels/items/powerup_special_smoke.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "powerup_special_stun": {
+    "path": "levels/items/powerup_special_stun.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "powerup_tilehammer": {
+    "path": "levels/items/powerup_tilehammer.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "powerup_timeplus": {
+    "path": "levels/items/powerup_timeplus.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "punch": {
+    "path": "levels/items/punch.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "shieldbreak1": {
+    "path": "levels/items/shieldbreak1.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "shieldbreak2": {
+    "path": "levels/items/shieldbreak2.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "shieldbreak3": {
+    "path": "levels/items/shieldbreak3.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "slimebomb": {
+    "path": "levels/items/slimebomb.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "teleport": {
+    "path": "levels/items/teleport.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "throw": {
+    "path": "levels/items/throw.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "throw_curse": {
+    "path": "levels/items/throw_curse.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "throw_slime": {
+    "path": "levels/items/throw_slime.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "throw_wall": {
+    "path": "levels/items/throw_wall.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
+   },
+   "wall_destroyer": {
+    "path": "levels/items/wall_destroyer.png",
+    "confidence": "medium",
+    "evidence": "EXTRA: same file name in the human's asset pack"
    }
   }
  },

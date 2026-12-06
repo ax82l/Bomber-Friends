@@ -8,8 +8,8 @@
 #include "bfed_tex.h"
 #include "bfed_levels.h"
 #include "bfed_txtlevel.h"
+#include "bfed_extras.h"
 #include <chrono>
-#include <set>
 
 // ======================================================================
 //                              THE EDITOR
@@ -17,7 +17,7 @@
 namespace ed {
 
 enum { ACT_CLEAR = 10, ACT_LOAD, ACT_MODE, ACT_SAVE, ACT_RESTORE, ACT_ERASER, ACT_PGUP, ACT_PGDN,
-       ACT_PANPAINT = 20, ACT_UNDO, ACT_REDO, ACT_FIT, ACT_ZOUT, ACT_ZIN, ACT_GRID, ACT_THEME, ACT_PICK, ACT_RECT, ACT_FILL, ACT_PALMODE, ACT_LAY = 40 /* 40..44 */, ACT_TAB = 50 /* 50..54 */, ACT_PAL = 100 };
+       ACT_PANPAINT = 20, ACT_UNDO, ACT_REDO, ACT_FIT, ACT_ZOUT, ACT_ZIN, ACT_GRID, ACT_THEME, ACT_PICK, ACT_RECT, ACT_FILL, ACT_PALMODE, ACT_LAY = 40 /* 40..44 */, ACT_TAB = 50 /* 50..55 */, ACT_PAL = 100, ACT_EX = 20100 /* + index into `extras` */ };
 struct Btn { float x, y, w, h; int id; };
 struct Def { int gid; std::string set, sub, base; float dw = 0, dh = 0; };  // dw/dh = dev size (imagewidth/imageheight of the level's tileset)
 
@@ -67,13 +67,19 @@ static std::vector<void*> cellNodes[5];
 
 // UI state
 static int number = 1, famI = 0, page = 0, tool = -1;   // famI = level group (edl::FAM index)
-static int tab = 0;               // palette tab: 0 blocks, 1 floor, 2 monsters, 3 items, 4 tags
+static int tab = 0;               // palette tab: 0 blocks, 1 floor, 2 monsters, 3 items, 4 tags, 5 extra
 static int tmode = 0;             // tool mode: 0 paint, 1 pick (eyedropper), 2 rectangle fill, 3 bucket fill
 static float rxp = 0;             // left edge of the right panel (the tab column)
-static const char* TAB_SET[5] = {"bomber", "floor", "monsters", "powerups", "tags"};
-static const char* TAB_LBL[5] = {"BLOCK", "FLOOR", "MON", "ITEM", "TAG"};
+static const char* TAB_SET[6] = {"bomber", "floor", "monsters", "powerups", "tags", "extra"};   // tab 5 = EXTRA: elements that level files do not define (bfed_extras.h)
+static const char* TAB_LBL[6] = {"BLOCK", "FLOOR", "MON", "ITEM", "TAG", "EXTRA"};
 static std::vector<int> palList;  // indices into `defs` shown in the current tab
 static bool palWorld = true;      // palette filter: true = only tiles used by the levels of the current group (+ everything in the open level), false = all
+static std::vector<edxr::Extra> extras;   // EXTRA catalog (extras_catalog.json)
+static edxr::Status exStatus;             // which extras the human marked OK (works) / BAD (does not work); the rest is NEW
+static int exFilter = 0;                  // EXTRA tab view: 0 new (all kinds), 1 new blocks, 2 new monsters, 3 new items, 4 bad
+static const char* EXF_LBL[5] = {"NEW", "BLK", "MON", "ITM", "BAD"};
+static const int EX_BASE = 1000000;       // palList entries >= EX_BASE are indexes into `extras`; ACT_EX + i is their button id
+static const int PSEUDO = 900000;         // tool == PSEUDO + i : extra i is selected but NOT yet added to the level (it is added when first painted)
 static std::set<int> levelGids;   // every tile id present in the open level (always shown)
 static bool brOpen = false;       // level-group browser
 static int brPage = 0;
@@ -84,6 +90,8 @@ static void* rectNode = nullptr;  // rectangle preview (child of the map contain
 static bool isTxt = false;        // the open level is a ".txt" character-grid level (World 6 / Quest 1); it is edited as the "tiles" layer and written back as text
 static edx::TxtLevel txtLv;
 static const Def* def_for(int gid);
+static void build_palette();
+static void update_info();
 static void close_browser();
 static std::vector<Def> defs;
 static std::map<int, int> gidToDef;
@@ -228,6 +236,21 @@ static void load_texture_map() {
         return;
     }
     blog("[ED] no usable texture_map.json -> coloured squares");
+}
+static void load_extras() {   // priority: <files>/editor/extras_catalog.json, then the APK's copy; the status file is only ours
+    extras.clear();
+    std::string txt, err, p = g_filesDir + "extras_catalog.json";
+    if (file_exists(p)) txt = slurp(p);
+    if (txt.empty() && A.fuInst && A.fuIsExist && A.fuGetString) {
+        void* fu = A.fuInst();
+        if (fu && A.fuIsExist(fu, "extras_catalog.json")) txt = A.fuGetString(fu, "extras_catalog.json");
+    }
+    if (txt.empty() || !edxr::parse_catalog(txt, extras, err)) { extras.clear(); blog("[ED] no usable extras_catalog.json (%s) -> EXTRA tab is empty", txt.empty() ? "none found" : err.c_str()); }
+    else blog("[ED] extras_catalog.json: %zu extra elements", extras.size());
+    exStatus = edxr::Status();
+    exStatus.ok.insert("bomber/magnet_up"); exStatus.ok.insert("bomber/magnet_down");   // seen by the human in test B (default until the status file exists)
+    std::string sp = g_filesDir + "extras_status.json";
+    if (file_exists(sp)) { edxr::Status st; if (edxr::parse_status(slurp(sp), st, err)) exStatus = st; else blog("[ED] extras_status.json unusable: %s", err.c_str()); }
 }
 static bool file_ok(const std::string& p) {
     auto it = fileCache.find(p);
@@ -433,7 +456,7 @@ static void update_info() {
     } else s = "No level loaded";
     {
         static const char* TM[4] = {"", " [PICK]", " [RECT]", " [FILL]"};
-        std::string tn = tool < 0 ? "none" : tool == 0 ? "eraser" : (def_for(tool) ? def_for(tool)->base : std::string("?"));
+        std::string tn = tool < 0 ? "none" : tool == 0 ? "eraser" : tool >= PSEUDO && (size_t)(tool - PSEUDO) < extras.size() ? extras[(size_t)(tool - PSEUDO)].name + " [EXTRA]" : (def_for(tool) ? def_for(tool)->base : std::string("?"));
         s += "   |   tool: " + tn + TM[tmode < 0 || tmode > 3 ? 0 : tmode];
     }
     if (const edt::Theme* t = cur_theme()) { s += "   |   theme " + t->id; if (!t->label.empty()) s += ": " + t->label; if (edt::theme_is_guess(*t)) s += " (guess)"; }
@@ -469,6 +492,32 @@ static void update_theme_ui() {
 static const Def* def_for(int gid) {
     auto it = gidToDef.find(gid);
     return it == gidToDef.end() ? nullptr : &defs[it->second];
+}
+static int def_index_of(const std::string& set, const std::string& base) {
+    for (size_t i = 0; i < defs.size(); i++) if (defs[i].set == set && defs[i].base == base) return (int)i;
+    return -1;
+}
+static void save_ex_status() { write_file(g_filesDir + "extras_status.json", edxr::dump_status(exStatus)); }
+// an EXTRA selected in the palette becomes a real tileset entry of the level only when it is first painted (so merely browsing never touches the level)
+static void commit_tool() {
+    if (tool < PSEUDO || !loaded) return;
+    size_t ei = (size_t)(tool - PSEUDO);
+    if (ei >= extras.size() || isTxt) { tool = -1; return; }
+    const edxr::Extra& x = extras[ei];
+    int di = def_index_of(x.set, x.name);
+    if (di < 0) {
+        int gid = edxr::add_to_level(level, x);
+        if (!gid) { tool = -1; return; }
+        Def d; d.gid = gid; d.set = x.set; d.base = x.name;
+        d.dw = (float)(x.set == "powerups" ? 40 : x.w); d.dh = (float)(x.set == "powerups" ? 40 : x.h);
+        defs.push_back(d);
+        gidToDef[gid] = (int)defs.size() - 1;
+        di = (int)defs.size() - 1;
+        blog("[ED] extra added to the level: %s/%s gid %d", x.set.c_str(), x.name.c_str(), gid);
+    }
+    tool = defs[(size_t)di].gid;
+    levelGids.insert(tool);
+    build_palette(); update_info();
 }
 static int layer_for_set(const std::string& s) {
     if (s == "floor") return 0;
@@ -542,22 +591,32 @@ static void build_map() {
 // ---- palette ----
 static int tab_of_set(const std::string& set) { for (int i = 0; i < 5; i++) if (set == TAB_SET[i]) return i; return -1; }
 static void update_tools_ui() {
-    for (int k = 0; k < 5; k++) set_ind(ACT_TAB + k, tab == k ? C_ON : C_DIM);
+    for (int k = 0; k < 6; k++) set_ind(ACT_TAB + k, tab == k ? C_ON : C_DIM);
     set_ind(ACT_PICK, tmode == 1 ? C_ON : C_DIM);
     set_ind(ACT_RECT, tmode == 2 ? C_ON : C_DIM);
     set_ind(ACT_FILL, tmode == 3 ? C_ON : C_DIM);
-    set_ind(ACT_PALMODE, palWorld ? C_ON : C_DIM);
-    set_label(ACT_PALMODE, palWorld ? "WORLD" : "ALL");
+    if (tab == 5) { set_ind(ACT_PALMODE, exFilter < 4 ? C_ON : C_DIM); set_label(ACT_PALMODE, EXF_LBL[exFilter]); }
+    else { set_ind(ACT_PALMODE, palWorld ? C_ON : C_DIM); set_label(ACT_PALMODE, palWorld ? "WORLD" : "ALL"); }
 }
 static void build_palette() {
     kill_all(palNodes);
     palBtns.clear();
     palList.clear();
-    for (size_t i = 0; i < defs.size(); i++) {
-        if (defs[i].set != TAB_SET[tab]) continue;
-        // tag numbers are free to use everywhere; other tiles are filtered by "used in this group of levels" (what the game uses per world)
-        bool keep = !palWorld || defs[i].set == "tags" || levelGids.count(defs[i].gid) || edl::used(famI, (defs[i].set + "/" + defs[i].base).c_str());
-        if (keep) palList.push_back((int)i);
+    if (tab == 5) {   // EXTRA: elements no level file defines; OK ones have moved to their normal tab
+        for (size_t i = 0; i < extras.size(); i++) {
+            int st = edxr::state_of(exStatus, extras[i]);
+            bool keep = exFilter == 4 ? st == 2 : st == 0 && (exFilter == 0 || (exFilter == 1 && extras[i].set == "bomber") || (exFilter == 2 && extras[i].set == "monsters") || (exFilter == 3 && extras[i].set == "powerups"));
+            if (keep) palList.push_back(EX_BASE + (int)i);
+        }
+    } else {
+        for (size_t i = 0; i < defs.size(); i++) {
+            if (defs[i].set != TAB_SET[tab]) continue;
+            // tag numbers are free to use everywhere; other tiles are filtered by "used in this group of levels" (what the game uses per world)
+            bool keep = !palWorld || defs[i].set == "tags" || levelGids.count(defs[i].gid) || edl::used(famI, (defs[i].set + "/" + defs[i].base).c_str());
+            if (keep) palList.push_back((int)i);
+        }
+        for (size_t i = 0; i < extras.size(); i++)   // extras confirmed OK are official tiles now (shown with a green corner mark)
+            if (edxr::state_of(exStatus, extras[i]) == 1 && extras[i].set == TAB_SET[tab] && def_index_of(extras[i].set, extras[i].name) < 0) palList.push_back(EX_BASE + (int)i);
     }
     const int perPage = 12;
     int pages = (int)((palList.size() + perPage - 1) / perPage);
@@ -567,8 +626,23 @@ static void build_palette() {
     for (int k = 0; k < perPage; k++) {
         size_t li = (size_t)page * perPage + k;
         if (li >= palList.size()) break;
-        size_t di = (size_t)palList[li];
         float x = rx + (k % 2) * (P + gap), y = H - P * 1.3f - (k / 2) * (P + gap);
+        if (palList[li] >= EX_BASE) {
+            size_t ei = (size_t)(palList[li] - EX_BASE);
+            const edxr::Extra& ex = extras[ei];
+            int dix = def_index_of(ex.set, ex.name);
+            if (tool == PSEUDO + (int)ei || (dix >= 0 && defs[(size_t)dix].gid == tool)) { void* sp = rect(layer, x - 4, y - 4, P + 8, P + 8, {255, 220, 0, 255}, 9); if (sp) palNodes.push_back(sp); }
+            void* bgx = rect(layer, x, y, P, P, {58, 62, 76, 255}, 10);
+            if (bgx) palNodes.push_back(bgx);
+            Def tmp; tmp.set = ex.set; tmp.base = ex.name; tmp.dw = (float)ex.w; tmp.dh = (float)ex.h;
+            void* tx = make_icon(layer, &tmp, P * 0.86f, x + P / 2, y + P / 2, 11);
+            if (tx) palNodes.push_back(tx);
+            int st = edxr::state_of(exStatus, ex);
+            if (tab != 5 || st == 2) { void* mk = rect(layer, x + P - 16, y + P - 16, 14, 14, st == 2 ? Color4B{220, 50, 50, 255} : Color4B{60, 200, 90, 255}, 12); if (mk) palNodes.push_back(mk); }
+            palBtns.push_back({x, y, P, P, ACT_EX + (int)ei});
+            continue;
+        }
+        size_t di = (size_t)palList[li];
         if (defs[di].gid == tool) { void* sp = rect(layer, x - 4, y - 4, P + 8, P + 8, {255, 220, 0, 255}, 9); if (sp) palNodes.push_back(sp); }
         void* bg = rect(layer, x, y, P, P, {58, 62, 76, 255}, 10);
         if (bg) palNodes.push_back(bg);
@@ -662,6 +736,7 @@ static std::string txt_to_json(const edx::TxtLevel& L) {
 
 static bool load_level() {
     if (brOpen) close_browser();
+    load_extras();
     load_texture_map();   // re-read every time: the human can drop a new texture_map.json into the editor folder without rebuilding
     update_theme_ui();    // the theme number on the button follows the (possibly new) map
     if (!A.fuInst || !A.fuGetString || !A.fuIsExist) { blog("[ED] file API missing"); set_status({220, 40, 40, 255}); set_msg("LOAD FAILED: the game's file API is not available", 3); return false; }
@@ -854,6 +929,8 @@ static void do_redo() {
 }
 static void paint_cell(int c, int r) {
     if (tool < 0 || !loaded) return;
+    commit_tool();
+    if (tool < 0) return;
     int idx = r * GW + c;
     if (tool == 0) {  // eraser: tiles / monsters / items / tags (never the floor), only on visible layers
         for (int L = 1; L < 5; L++) if (vis[L] && data[L][idx]) rec_set(L, idx, 0);
@@ -868,6 +945,8 @@ static void paint_cell(int c, int r) {
 // paint at a screen point; interpolates from the previous point of the same stroke so quick drags leave no gaps
 static void paint_point(float x, float y) {
     if (tool < 0 || !loaded) return;
+    commit_tool();
+    if (tool < 0) return;
     int c, r;
     if (!in_vp(x, y) || !edv::cell_at(view, GW, GH, x, y, c, r)) { lastC = -1; return; }
     if (lastC >= 0 && (lastC != c || lastR != r)) {
@@ -879,12 +958,14 @@ static void paint_point(float x, float y) {
 }
 
 // ---- tools: eyedropper, rectangle, bucket ----
-static std::string def_name(int g) { const Def* d = def_for(g); return d ? d->base + " (" + d->set + ")" : std::string("tile ") + std::to_string(g); }
+static std::string def_name(int g) {
+    if (g >= PSEUDO && (size_t)(g - PSEUDO) < extras.size()) return extras[(size_t)(g - PSEUDO)].name + " (EXTRA)";
+    const Def* d = def_for(g); return d ? d->base + " (" + d->set + ")" : std::string("tile ") + std::to_string(g); }
 static void show_tool_in_palette() {   // switch to the tab and page that contain the selected tile
     const Def* d = def_for(tool);
     if (d) { int t = tab_of_set(d->set); if (t >= 0) tab = t; }
     page = 0; build_palette();
-    for (size_t li = 0; li < palList.size(); li++) if (defs[(size_t)palList[li]].gid == tool) { page = (int)li / 12; break; }
+    for (size_t li = 0; li < palList.size(); li++) if (palList[li] < EX_BASE && defs[(size_t)palList[li]].gid == tool) { page = (int)li / 12; break; }
     build_palette();
     update_tools_ui();
 }
@@ -925,6 +1006,8 @@ static void do_bucket(float x, float y) {
     int c, r;
     if (!cell_under(x, y, c, r)) { set_msg("Tap a cell inside the map", 0); return; }
     if (tool < 0) { set_msg("Pick a tile first (palette) or the eraser", 2); return; }
+    commit_tool();
+    if (tool < 0) return;
     int idx0 = r * GW + c, L = -1, nv = 0;
     if (tool == 0) {
         for (int l = 4; l >= 1; l--) if (vis[l] && data[l][idx0]) { L = l; break; }
@@ -984,16 +1067,36 @@ static void rect_commit() {
     else set_msg((tool == 0 ? "Erased in a " : "Filled a ") + area + " area: " + std::to_string(n) + " cells changed (one undo step)", 1);
 }
 
+static void use_extra(size_t ei) {   // a tap on an EXTRA (or on an OK extra in its normal tab)
+    if (ei >= extras.size()) return;
+    const edxr::Extra& x = extras[ei];
+    if (!loaded) { set_msg("Load a level first, then pick an EXTRA", 2); return; }
+    if (isTxt) { set_msg("EXTRA elements work only in .json levels (this one is a .txt level)", 2); return; }
+    int di = def_index_of(x.set, x.name);
+    int cur = di >= 0 ? defs[(size_t)di].gid : PSEUDO + (int)ei;
+    if (tab == 5 && tool == cur) {   // tapped again while selected: new -> OK -> BAD -> new
+        int n = edxr::cycle_state(exStatus, x);
+        save_ex_status();
+        build_palette(); update_tools_ui();
+        set_msg(x.name + (n == 1 ? ": marked OK - it now lives in its normal tab (" + std::string(x.set == "bomber" ? "BLOCK" : x.set == "monsters" ? "MON" : "ITEM") + ")"
+                         : n == 2 ? ": marked BAD (does not work) - see the BAD view" : ": back to NEW"), n == 2 ? 2 : 1);
+        return;
+    }
+    set_tool(cur);
+    set_msg("Selected EXTRA " + x.name + (tab == 5 ? " - paint it, test it in the game; tap it again here to mark OK / BAD" : ""), 0);
+}
 static void act(int id) {
     if (id != confId) confId = -1;   // a tap on anything else cancels a pending "tap again"
+    if (id >= ACT_EX) { use_extra((size_t)(id - ACT_EX)); return; }
     if (id >= ACT_PAL) {
         size_t di = (size_t)(id - ACT_PAL);
         if (di < defs.size()) { set_tool(defs[di].gid); set_msg("Selected: " + def_name(tool), 0); }
         return;
     }
-    if (id >= ACT_TAB && id < ACT_TAB + 5) {
+    if (id >= ACT_TAB && id < ACT_TAB + 6) {
         tab = id - ACT_TAB; page = 0;
         build_palette(); update_tools_ui();
+        if (tab == 5) { set_msg("EXTRA (" + std::string(EXF_LBL[exFilter]) + "): " + std::to_string(palList.size()) + " elements. Tap one to select; tap it AGAIN to mark OK / BAD. The bottom-left button changes the view.", 0); return; }
         set_msg(palList.empty() ? std::string("This level has no ") + TAB_LBL[tab] + " tiles" : std::string(TAB_LBL[tab]) + ": " + std::to_string(palList.size()) + " tiles", 0);
         return;
     }
@@ -1033,6 +1136,13 @@ static void act(int id) {
             update_mode_ui();
             break;
         case ACT_PALMODE: {
+            if (tab == 5) {
+                static const char* EXN[5] = {"all new elements", "new blocks", "new monsters", "new items", "elements marked BAD"};
+                exFilter = (exFilter + 1) % 5; page = 0;
+                build_palette(); update_tools_ui();
+                set_msg(std::string("EXTRA view: ") + EXN[exFilter] + " (" + std::to_string(palList.size()) + ")", 0);
+                break;
+            }
             palWorld = !palWorld; page = 0;
             build_palette(); update_tools_ui();
             int total = 0; for (auto& d : defs) if (d.set == TAB_SET[tab]) total++;
@@ -1206,8 +1316,8 @@ static void build_ui(void* rootNode, float w, float h) {
         g_toggle = {rx, (palBottom + pageTop) / 2 - 45.f, 90.f, 90.f};
     }
     {   // tab column (left of the palette) and the area tools
-        for (int k = 0; k < 5; k++) { add_btn(rxp, H - P * 1.3f - k * (P + gap), P, P, {70, 76, 94, 255}, ACT_TAB + k, -1); set_label(ACT_TAB + k, TAB_LBL[k]); }
-        add_btn(rxp, H - P * 1.3f - 5 * (P + gap), P, P, {0, 150, 130, 255}, ACT_PICK, -1); set_label(ACT_PICK, "PICK");
+        for (int k = 0; k < 6; k++) { add_btn(rxp, H - P * 1.3f - k * (P + gap), P, P, k == 5 ? Color4B{150, 120, 40, 255} : Color4B{70, 76, 94, 255}, ACT_TAB + k, -1); set_label(ACT_TAB + k, TAB_LBL[k]); }
+        add_btn(rxp, H - P * 1.3f - 6 * (P + gap), P, P, {0, 150, 130, 255}, ACT_PICK, -1); set_label(ACT_PICK, "PICK");
         add_btn(rxp, py, P, P, {150, 110, 0, 255}, ACT_RECT, -1); set_label(ACT_RECT, "RECT");
         add_btn(rxp, 20 + P + gap, P, P, {120, 70, 170, 255}, ACT_FILL, -1); set_label(ACT_FILL, "FILL");
         add_btn(rxp, 20, P, P, {60, 90, 130, 255}, ACT_PALMODE, -1);   // WORLD / ALL palette filter (label set by update_tools_ui)
@@ -1217,6 +1327,7 @@ static void build_ui(void* rootNode, float w, float h) {
     refresh_display();
     update_family_btn();
     load_texture_map();
+    load_extras();
     update_theme_ui();
     set_msg(texInfo, texKind);
 }
