@@ -9,6 +9,7 @@
 #include "bfed_levels.h"
 #include "bfed_txtlevel.h"
 #include <chrono>
+#include <set>
 
 // ======================================================================
 //                              THE EDITOR
