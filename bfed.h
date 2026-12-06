@@ -7,6 +7,7 @@
 #include "bfed_undo.h"
 #include "bfed_tex.h"
 #include "bfed_levels.h"
+#include "bfed_txtlevel.h"
 #include <chrono>
 
 // ======================================================================
@@ -15,7 +16,7 @@
 namespace ed {
 
 enum { ACT_CLEAR = 10, ACT_LOAD, ACT_MODE, ACT_SAVE, ACT_RESTORE, ACT_ERASER, ACT_PGUP, ACT_PGDN,
-       ACT_PANPAINT = 20, ACT_UNDO, ACT_REDO, ACT_FIT, ACT_ZOUT, ACT_ZIN, ACT_GRID, ACT_THEME, ACT_PICK, ACT_RECT, ACT_FILL, ACT_LAY = 40 /* 40..44 */, ACT_TAB = 50 /* 50..54 */, ACT_PAL = 100 };
+       ACT_PANPAINT = 20, ACT_UNDO, ACT_REDO, ACT_FIT, ACT_ZOUT, ACT_ZIN, ACT_GRID, ACT_THEME, ACT_PICK, ACT_RECT, ACT_FILL, ACT_PALMODE, ACT_LAY = 40 /* 40..44 */, ACT_TAB = 50 /* 50..54 */, ACT_PAL = 100 };
 struct Btn { float x, y, w, h; int id; };
 struct Def { int gid; std::string set, sub, base; float dw = 0, dh = 0; };  // dw/dh = dev size (imagewidth/imageheight of the level's tileset)
 
@@ -71,12 +72,16 @@ static float rxp = 0;             // left edge of the right panel (the tab colum
 static const char* TAB_SET[5] = {"bomber", "floor", "monsters", "powerups", "tags"};
 static const char* TAB_LBL[5] = {"BLOCK", "FLOOR", "MON", "ITEM", "TAG"};
 static std::vector<int> palList;  // indices into `defs` shown in the current tab
+static bool palWorld = true;      // palette filter: true = only tiles used by the levels of the current group (+ everything in the open level), false = all
+static std::set<int> levelGids;   // every tile id present in the open level (always shown)
 static bool brOpen = false;       // level-group browser
 static int brPage = 0;
 static std::vector<Btn> brBtns;
 static std::vector<void*> brNodes;
 static int rcC0 = -1, rcR0 = -1, rcC1 = -1, rcR1 = -1;   // rectangle tool: start and current cell
 static void* rectNode = nullptr;  // rectangle preview (child of the map container)
+static bool isTxt = false;        // the open level is a ".txt" character-grid level (World 6 / Quest 1); it is edited as the "tiles" layer and written back as text
+static edx::TxtLevel txtLv;
 static const Def* def_for(int gid);
 static void close_browser();
 static std::vector<Def> defs;
@@ -234,7 +239,9 @@ static bool file_ok(const std::string& p) {
 struct Resolved { const edt::Entry* e = nullptr; std::string path; };
 static bool resolve_tex(const Def& d, Resolved& r) {
     if (!tex.loaded) return false;
-    auto it = tex.e.find(d.set + "/" + d.base);
+    std::string b = d.base;
+    if (b.compare(0, 4, "txt_") == 0) { int cc = edx::code_of(b); const char* al = cc >= 0 ? edx::alias(cc) : ""; if (!*al) return false; b = al; }
+    auto it = tex.e.find(d.set + "/" + b);
     if (it == tex.e.end()) return false;
     std::string p = edt::resolve_path(it->second, cur_theme());
     if (p.empty() || !file_ok(p)) return false;   // never create a sprite for a missing file
@@ -309,7 +316,11 @@ static void* make_marker(void* parent, const Def* d, float x, float y, float w, 
     if (!c) return nullptr;
     Color4B col = C_PANEL;
     std::string lab;
-    if (d) { edt::Rgb r = edt::marker_color(d->set, d->base); col = {r.r, r.g, r.b, 255}; lab = edt::marker_label(d->base); }
+    if (d) {
+        edt::Rgb r = edt::marker_color(d->set, d->base); col = {r.r, r.g, r.b, 255}; lab = edt::marker_label(d->base);
+        int tc = edx::code_of(d->base);
+        if (tc >= 0) { lab = edx::label_of(tc); r = edt::hash_color(d->base); col = {r.r, r.g, r.b, 255}; }   // ".txt" tile: show its character / number
+    }
     rect(c, 0, 0, w, h, col, 0);
     if (lbl && !lab.empty()) text(c, lab, w / 2, h / 2, std::min(26.f, h * 0.45f), 1);
     return c;
@@ -352,7 +363,7 @@ static void* make_cell_tile(void* parent, const Def* d, int c, int r) {
     bool isFloor = d->set == "floor";   // floors keep their big footprint so the 2x2 / 4x4 structure stays visible
     float mw = isFloor ? tw : 58, mh = isFloor ? th : 58, off = isFloor ? 0.f : 3.f;
     edt::Box b = edt::tile_box(c, r, GH, mw, mh);
-    bool lbl = tex.loaded && textOk && labelBudget > 0;
+    bool lbl = (tex.loaded || isTxt) && textOk && labelBudget > 0;
     if (lbl) labelBudget--;
     return make_marker(parent, d, b.x + off, b.y + off, mw, mh, z, lbl);
 }
@@ -502,7 +513,7 @@ static void destroy_map() {
 static void build_map() {
     destroy_map();
     apply_bg();
-    labelBudget = 60;
+    labelBudget = isTxt ? 600 : 60;
     Color4B clear = {0, 0, 0, 0};
     mapNode = A.lcCreate(clear, 1.f, 1.f);
     if (!mapNode) return;
@@ -534,12 +545,19 @@ static void update_tools_ui() {
     set_ind(ACT_PICK, tmode == 1 ? C_ON : C_DIM);
     set_ind(ACT_RECT, tmode == 2 ? C_ON : C_DIM);
     set_ind(ACT_FILL, tmode == 3 ? C_ON : C_DIM);
+    set_ind(ACT_PALMODE, palWorld ? C_ON : C_DIM);
+    set_label(ACT_PALMODE, palWorld ? "WORLD" : "ALL");
 }
 static void build_palette() {
     kill_all(palNodes);
     palBtns.clear();
     palList.clear();
-    for (size_t i = 0; i < defs.size(); i++) if (defs[i].set == TAB_SET[tab]) palList.push_back((int)i);
+    for (size_t i = 0; i < defs.size(); i++) {
+        if (defs[i].set != TAB_SET[tab]) continue;
+        // tag numbers are free to use everywhere; other tiles are filtered by "used in this group of levels" (what the game uses per world)
+        bool keep = !palWorld || defs[i].set == "tags" || levelGids.count(defs[i].gid) || edl::used(famI, (defs[i].set + "/" + defs[i].base).c_str());
+        if (keep) palList.push_back((int)i);
+    }
     const int perPage = 12;
     int pages = (int)((palList.size() + perPage - 1) / perPage);
     if (pages < 1) pages = 1;
@@ -615,6 +633,32 @@ static bool parse_level(const std::string& text, std::string& why) {
     for (size_t i = 0; i < defs.size(); i++) gidToDef[defs[i].gid] = (int)i;
     return true;
 }
+// A ".txt" level becomes an in-memory Tiled level (one "bomber" tileset, one tile per character / "\\N/" value) so palette, painting, undo,
+// fill tools and the info bar work unchanged; the tiles layer holds the cells ('.' = empty). save_level() converts back to text.
+static std::string txt_to_json(const edx::TxtLevel& L) {
+    std::set<int> codes(edx::PALETTE, edx::PALETTE + sizeof(edx::PALETTE) / sizeof(int));
+    for (auto& r : L.rows) for (int c : r) codes.insert(c);
+    codes.erase(edx::FLOOR);
+    std::map<int, int> gid; int id = 0;
+    std::string tiles;
+    for (int c : codes) {
+        gid[c] = id + 1;
+        bool tall = edx::alias(c)[0] != 0;   // stone / brick pictures are 64x89
+        tiles += std::string(id ? "," : "") + "{\"id\":" + std::to_string(id) + ",\"image\":\"../images/" + edx::base_of(c) + ".png\",\"imagewidth\":64,\"imageheight\":" + (tall ? "89" : "64") + "}";
+        id++;
+    }
+    int n = L.w * L.h;
+    auto layer = [&](const char* name, const std::string& dataStr) {
+        return std::string("{\"name\":\"") + name + "\",\"type\":\"tilelayer\",\"width\":" + std::to_string(L.w) + ",\"height\":" + std::to_string(L.h) + ",\"x\":0,\"y\":0,\"opacity\":1,\"visible\":true,\"data\":[" + dataStr + "]}";
+    };
+    std::string zeros, cells;
+    for (int i = 0; i < n; i++) zeros += (i ? ",0" : "0");
+    for (int r = 0; r < L.h; r++) for (int c = 0; c < L.w; c++) { int v = L.rows[(size_t)r][(size_t)c]; cells += std::string(r + c ? "," : "") + std::to_string(v == edx::FLOOR ? 0 : gid[v]); }
+    return "{\"width\":" + std::to_string(L.w) + ",\"height\":" + std::to_string(L.h) + ",\"tilewidth\":64,\"tileheight\":64,\"layers\":[" +
+           layer("ground", zeros) + "," + layer("tiles", cells) + "," + layer("fences", zeros) + "," + layer("monsters", zeros) + "," + layer("extras_and_items", zeros) + "," + layer("tags", zeros) +
+           "],\"tilesets\":[{\"name\":\"bomber\",\"firstgid\":1,\"tilewidth\":64,\"tileheight\":64,\"tilecount\":" + std::to_string(id) + ",\"tiles\":[" + tiles + "]}]}";
+}
+
 static bool load_level() {
     if (brOpen) close_browser();
     load_texture_map();   // re-read every time: the human can drop a new texture_map.json into the editor folder without rebuilding
@@ -632,11 +676,22 @@ static bool load_level() {
     std::string text = A.fuGetString(fu, found);
     bool hasOverride = file_exists(g_filesDir + found);
     std::string why;
-    if (!parse_level(text, why)) { blog("[ED] %s: %s", found.c_str(), why.c_str()); set_status({220, 40, 40, 255}); set_msg("Cannot open " + found + ": " + why, 3); return false; }
+    bool newTxt = found.size() > 4 && found.compare(found.size() - 4, 4, ".txt") == 0;
+    edx::TxtLevel newLv;
+    std::string src = text;
+    if (newTxt) {
+        if (!edx::parse(text, newLv, why)) { blog("[ED] %s: %s", found.c_str(), why.c_str()); set_status({220, 40, 40, 255}); set_msg("Cannot open " + found + ": " + why, 3); return false; }
+        isTxt = true;   // labelBudget / markers depend on it while the map is built
+        src = txt_to_json(newLv);
+    }
+    if (!parse_level(src, why)) { isTxt = false; blog("[ED] %s: %s", found.c_str(), why.c_str()); set_status({220, 40, 40, 255}); set_msg("Cannot open " + found + ": " + why, 3); return false; }
+    isTxt = newTxt; txtLv = newLv;
     rel = found;
     origText = hasOverride ? std::string() : text;
     loaded = true;
     curNumber = number; dirty = false; hasCopy = hasOverride; confId = -1;
+    levelGids.clear();
+    for (int L = 0; L < 5; L++) for (int g : data[L]) if (g) levelGids.insert(g);
     compute_vp();
     hist.clear(); stroke.clear(); fng.clear();
     build_map();
@@ -646,20 +701,33 @@ static bool load_level() {
     build_palette();
     set_status({60, 120, 255, 255});
     update_info();
-    set_msg("Loaded " + rel + " (" + std::to_string(GW) + "x" + std::to_string(GH) + ", " + (hasOverride ? "our saved copy" : "original") + ").  " + texInfo, texKind == 3 ? 2 : 1);
+    set_msg("Loaded " + rel + " (" + std::to_string(GW) + "x" + std::to_string(GH) + ", " + (hasOverride ? "our saved copy" : "original") + ")" + (isTxt ? (txtLv.padded ? " - text level, short rows were padded.  " : " - text level.  ") : ".  ") + texInfo, texKind == 3 ? 2 : 1);
     blog("[ED] loaded %s (%dx%d, %zu tile types, %s)", rel.c_str(), GW, GH, defs.size(), hasOverride ? "from our saved copy" : "original");
     return true;
 }
 static bool save_level() {
     if (!loaded) { set_status({220, 40, 40, 255}); set_msg("Nothing to save: no level is loaded", 3); return false; }
-    J* jl = level.find("layers");
-    for (int i = 0; i < 5; i++) {
-        if (layerIdx[i] < 0) continue;
-        J* dt = jl->a[layerIdx[i]].find("data");
-        for (size_t q = 0; q < data[i].size(); q++) dt->a[q].setInt(data[i][q]);
-    }
     std::string out;
-    bfjson::dump(level, out);
+    if (isTxt) {   // the tiles layer goes back to characters; the header and every separator are kept byte for byte
+        edx::TxtLevel w = txtLv;
+        w.w = GW; w.h = GH; w.rows.assign((size_t)GH, std::vector<int>((size_t)GW, edx::FLOOR));
+        for (int r = 0; r < GH; r++) for (int c = 0; c < GW; c++) {
+            int g = data[1][(size_t)(r * GW + c)];
+            if (!g) continue;
+            const Def* d = def_for(g);
+            int cc = d ? edx::code_of(d->base) : -1;
+            if (cc >= 0) w.rows[(size_t)r][(size_t)c] = cc;
+        }
+        out = edx::write(w);
+    } else {
+        J* jl = level.find("layers");
+        for (int i = 0; i < 5; i++) {
+            if (layerIdx[i] < 0) continue;
+            J* dt = jl->a[layerIdx[i]].find("data");
+            for (size_t q = 0; q < data[i].size(); q++) dt->a[q].setInt(data[i][q]);
+        }
+        bfjson::dump(level, out);
+    }
     if (!origText.empty()) {
         std::string bp = g_filesDir + "backup/" + rel;
         if (!file_exists(bp)) { write_file(bp, origText); blog("[ED] backup written: %s", bp.c_str()); }
@@ -963,6 +1031,14 @@ static void act(int id) {
             if (panMode && tmode) { tmode = 0; update_tools_ui(); update_info(); }
             update_mode_ui();
             break;
+        case ACT_PALMODE: {
+            palWorld = !palWorld; page = 0;
+            build_palette(); update_tools_ui();
+            int total = 0; for (auto& d : defs) if (d.set == TAB_SET[tab]) total++;
+            set_msg(palWorld ? std::string("Palette: only the tiles used in ") + edl::FAM[famI].name + " (" + std::to_string(palList.size()) + " of " + std::to_string(total) + " " + TAB_LBL[tab] + ")"
+                             : std::string("Palette: every tile this level file defines (") + std::to_string(total) + " " + TAB_LBL[tab] + ")", 0);
+            break;
+        }
         case ACT_PICK: set_tmode(1); break;
         case ACT_RECT: set_tmode(2); break;
         case ACT_FILL: set_tmode(3); break;
@@ -1133,6 +1209,7 @@ static void build_ui(void* rootNode, float w, float h) {
         add_btn(rxp, H - P * 1.3f - 5 * (P + gap), P, P, {0, 150, 130, 255}, ACT_PICK, -1); set_label(ACT_PICK, "PICK");
         add_btn(rxp, py, P, P, {150, 110, 0, 255}, ACT_RECT, -1); set_label(ACT_RECT, "RECT");
         add_btn(rxp, 20 + P + gap, P, P, {120, 70, 170, 255}, ACT_FILL, -1); set_label(ACT_FILL, "FILL");
+        add_btn(rxp, 20, P, P, {60, 90, 130, 255}, ACT_PALMODE, -1);   // WORLD / ALL palette filter (label set by update_tools_ui)
         update_tools_ui();
     }
     set_status({70, 70, 70, 255});
