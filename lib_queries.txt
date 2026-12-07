@@ -1,107 +1,100 @@
-# lib_queries.txt  -  ROUND 1 of mission L1 (live-engine level editor). Written by B.
+# lib_queries.txt  -  ROUND 2 of mission L1 (live-engine level editor). Written by B.
 # Sections: [strings] [functions] [disasm] [strings_in] [sizes]. Format: see lib_analyze.py.
-# [functions] gives callers/callees (direct calls). [disasm] gives up to 3 matches each.
 
 [strings]
-mapfilesbonuslevels/testmap.json
 gm_paused
-MAP_LENGTH_IS_WRONG
-READING MAP FILE FAILED, WOT???
+idlefront
 
 [functions]
-# --- Q1: who reads levels, who starts the game scene
-MapFileReader::readFile(
-MapFileReader::readFileFromEditorJson(
-MapFileReader::readFileConvertedJson(
-MapFileReader::readFileBasicTxt(
-MapFileReader::readFileFromEditorJsonMultiplayer(
-GameModel::isPlayersOwnLevelEnabled
-MapEditorHelper::MapEditorHelper(CampaignMapGenerator*
-MapEditorHelper::MapEditorHelper(GameModel*
-MapEditorHelper::populateMapFromMapEditorFile
-MapEditorHelper::loadMapsFromFile
-CampaignMapGenerator::initMap(
-CampaignMapGenerator::initMapQuest
-CampaignMapGenerator::initMapMainProcedure
-# --- Q2: scene creation / level start / progress writers
-GameScreen::GameScreen(
-GameModel::GameModel(
-GameScreen::init_game(
-GameScreen::init_OverrideThis
-GameScreen::setSinglePlayerLevel_HaxForTutorial
-GameScreen::addSpLoadingScreen
-GameScreen::sendAnalyticsEvent
-GameScreen::loadNewGameLayerOnTopOfOldOne
-GameLayer::createNewMapOnTopOfTheOldOne
-GameLayer::initGame(
-GameLayer::initTileSprites
-GameLayer::GameLayer(
-GameLayer::createLevelStartDialog
-SingleplayController::SingleplayController(
-SingleplayController::initGameAndMonsters
-SinglePlayerData::questLevelProgress
-SinglePlayerData::playMusicAccordingToLevel
-cocos2d::Director::replaceScene
-cocos2d::Director::pushScene
-# --- Q5/Q7: loop, pause, zoom
-GameScreen::update_OverrideThis_Impl
-GameScreen::update_OverrideThis(
-GameLayer::update(
-GameLayer::pauseGame
-GameLayer::resumeGame
-GameLayer::setZoomLevel
-GameLayer::getZoomLevel
-# --- Q4/Q6: refresh one tile / spawn monsters
-GameLayer::getTileSprite(ModelTile*
-GameLayer::updateTileSpritesAccordingToModel
-GameLayer::updateTileModifications
-GameLayer::recreateItemSpriteForTile
-SingleplayController::createMonsterToTileStatic
-SingleplayController::createMonsterToStartOfGame
-MonsterChar::createMonster(
-MonsterChar::forceSetAnimation
-MonsterChar::setNormalAnimation
+# Q1: the internal test/editor path and the real level loaders
+MapFileReader::testi
+populateLevelInfo
+GameModel::resetToNewGame_SinglePlayerModesImpl
+GameModel::resetToNewGame(
+GameModel::initGameLayer
+GameModel::setMapFromCharString
+MapGenerator::initMapFileMultiplayer
+# Q2: who creates the scene (menus) and who writes progress
+Factory::createGameScreenCampaign
+Factory::createGameScreenQuest
+Factory::createGameScreenTraining
+Factory::createGameScreenDungeonRun
+Factory::createGameScreenVersusBot
+GameScreen::resetToNewMatch
+GameScreen::delete_game
+SingleplaySceneHandler::setLastActiveLevel
+SinglePlayerData::setAmountOfLevelsCompleted
+SinglePlayerData::setAmountOfQuestLevelsCompleted
+SinglePlayerData::changeOpenLevels
+SinglePlayerData::campaignRewardAcquired
+SinglePlayerData::setCampaignRewardAcquired
+SinglePlayerData::modifyAmountOfGoldBars
+SinglePlayerData::completedBountyBattleLevel
+GameLayer::handleGameFinished
+GameLayer::checkForEndConditions
+SingleplayController::checkEndConditions
+# Q5/Q6: loop, state, monsters
+GameModel::setGameState
+GameModel::update(
+GameLayer::updateCharactersAccordingToModel
+ModelTile::updateTile
+SingleplayController::createMonsterToTileImpl(GameLayer*, ModelTile*
+SingleplayController::getMonsters
+MonsterChar::update_KANI_VERSION
+MonsterChar::die(
+MonsterChar::canBeRemoved
+MonsterChar::MonsterChar(
+# Q8: theme
+GameModel::getTileType
+GameScreen::setSpecificTiletypeOrNegativeIfNone
+GameScreen::getAndResetSpecificTiletypeOrNegativeIfNone
+CampaignMapGenerator::getDesertQuestTiletype
 
 [disasm]
-# --- Q3: model layout (small accessors)
-GameModel::getTile(
-GameModel::getMapWidth
-GameModel::getMapHeight
-GameModel::getMap(
-GameModel::getMapSize
-GameModel::getTileForCoordinatesOrNULL(unsigned int
-ModelTile::getTileCoords
-ModelTile::getTileItem
-ModelTile::getMonsterTypeIfAny
-ModelTile::getLinkedTag
-ModelTile::setTileItem(TileItem, bool
-ModelTile::setTileState(
-ModelTile::setMonsterType
-ModelTile::getRandomSeedFromThisTile
-# --- Q5: freeze / zoom / camera
-GameLayer::pauseGame
-GameLayer::resumeGame
-GameLayer::setZoomLevel
-GameLayer::getZoomLevel
-GameLayer::getMapRootNode
-GameLayer::getTileSprite(ModelTile*
-GameLayer::getTileSprite(unsigned int
-GameLayer::setMapRootPositionAsPercentage
-GameLayer::convertScreenCoordinatesToWholeTileCoordinates
-GameModel::isPlayersOwnLevelEnabled
-# --- Q4/Q2
-GameLayer::createNewMapOnTopOfTheOldOne
-GameScreen::loadNewGameLayerOnTopOfOldOne
-GameLayer::recreateItemSpriteForTile
-MonsterChar::forceSetAnimation
-MonsterChar::setNormalAnimation
+# Q1/Q2: level reading and the constructor parameter meaning
+MapFileReader::readFile(
+MapFileReader::testi
+populateLevelInfo
+CampaignMapGenerator::initMap(
+GameModel::resetToNewGame_SinglePlayerModesImpl
+Factory::createGameScreenCampaign
+Factory::createGameScreenTraining
+Factory::createGameScreenQuest
+Factory::createGameScreenVersusBot
+GameScreen::GameScreen(
+GameModel::GameModel(
+# Q5: state machine, loop
+GameModel::setGameState
+GameModel::update(
+GameScreen::update_OverrideThis_Impl
+GameModel::getGameState
+GameModel::getSinglePlayerLevel
+GameModel::getWorldNo
+# Q4: change detection of one tile
+ModelTile::updateTile
+GameLayer::updateTileSpritesAccordingToModel
+GameLayer::getFloorSpriteForTile
+GameLayer::updateObjectSprite(ModelTile*, TileSprite*
+GameLayer::addItemSpriteToTile
+# Q6: monsters
+SingleplayController::createMonsterToTileImpl(GameLayer*, ModelTile*
+SingleplayController::initGameAndMonsters
+SingleplayController::getMonsters
+MonsterChar::canBeRemoved
+MonsterChar::setAsStunned()
+# Q8: theme
+GameModel::getTileType
+GameScreen::setSpecificTiletypeOrNegativeIfNone
+GameScreen::getAndResetSpecificTiletypeOrNegativeIfNone
+GameModel::checkMapTiletypeAndWater
 
 [strings_in]
-GameScreen::GameScreen(
-GameScreen::loadNewGameLayerOnTopOfOldOne
-GameLayer::createNewMapOnTopOfTheOldOne
-GameLayer::pauseGame
-MapEditorHelper::populateMapFromMapEditorFile
+MonsterChar::update_KANI_VERSION
+MonsterChar::setStunAnimation
+MonsterChar::playAttackAnimation
+GameModel::getTileType
+GameModel::resetToNewGame(
+MapFileReader::testi
 
 [sizes]
-tiny 24
+tiny 8
