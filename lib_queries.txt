@@ -1,108 +1,31 @@
-# lib_queries.txt  -  TASK B-L2, ROUND 1. Written by B.
+# lib_queries.txt  -  TASK B-L2, ROUND 2 (last). Written by B.
 # Sections: [strings] [functions] [disasm] [strings_in] [sizes]. Format: see lib_analyze.py.
 
 [strings]
-brickmaybe
-brickforced
-stone
-water
-slime
-slimesource
-slimemonster
-slimeskeleton
-doorclosed
-dooropen
-minkeypos
-minkeyposition
-playerstart1
-magnet_up
-magnet_down
-magnet_left
-magnet_right
-magnet_side
-lever
-floorrune
-laava
-lava
-monsterportal
-teleport
-ramp
-box_undestructible
-statueboss
-luukku_kiinni
-luukku_auki
-piikit_alhaalla
-piikit_ylhaalla
-luukku_kiinni_plate
-vipu1
-fence
-button pressed! 
+amppari
+zombie
 
 [functions]
-getTileStateAndItem(
-MapFileReader::readTile
-MapFileReader::readPropertiesFromTileLayerInTisNewTiled_V_1_2
-MapFileReader::readGids_NewTiled_V_1_2
-MapFileReader::readLayers
-MapFileReader::readObjectsFromObjectLayerInTis
-tryToGetMonsterByName
-getMonsterName(
-getDebugNameForTileItem
-MapEditorHelper::tryHandleMapEditorStateToRealState
+MapFileReader::MapFileReader()
+MapFileReader::addGID
+MapFileReader::createMapDef
+MapEditorHelper::populateTileFromMapEditorFile(int, int
 MapEditorHelper::handleItemIfNeeded
 MapEditorHelper::handleLever
-MapEditorHelper::handleSpikesEtc
-MapEditorHelper::createPylon
-MapEditorHelper::getExtraDef
-ModelTile::setTileStateInit
-GameLayer::getGameUI
-GameLayer::setGameUI
-GameLayer::hideGameUIAndChat
-GameUI::fadeUIOut
-GameUI::fadeUIIn
-GameUI::update(
-GameUISingleplay::update(
-GameUISingleplay::init_ui
-GameUI::init_ui
-GameScreen::hideChatNode
 
 [disasm]
-# name -> state/item/monster
-getTileStateAndItem(
-MapFileReader::readTile
-tryToGetMonsterByName
-getMonsterName(
-getDebugNameForTileItem
-MapEditorHelper::tryHandleMapEditorStateToRealState
-# B-L2-c
-ModelTile::setTileState(TileState, bool, bool, int)
-ModelTile::setTileStateInit
-# B-L2-d HUD
-GameLayer::getGameUI
-GameLayer::hideGameUIAndChat
-GameUI::fadeUIOut
-GameUI::fadeUIIn
-GameUI::getFullscreenUINodeOrNULL
-GameUISingleplay::getFullscreenUINodeOrNULL
-GameUISingleplay::getPlayerStatsNode
-GameUI::getBombButton
-GameUI::getJoystick_HAX
-GameUI::update(
-GameUISingleplay::update(
+MapFileReader::MapFileReader()
+MapFileReader::addGID
+MapFileReader::createMapDef
+MapEditorHelper::populateTileFromMapEditorFile(int, int
+MapEditorHelper::handleItemIfNeeded
 
 [strings_in]
-getTileStateAndItem(
-MapFileReader::readTile
-MapFileReader::readPropertiesFromTileLayerInTisNewTiled_V_1_2
-MapFileReader::readObjectsFromObjectLayerInTis
-tryToGetMonsterByName
-getMonsterName(
-getDebugNameForTileItem
-MapEditorHelper::tryHandleMapEditorStateToRealState
-GameUISingleplay::init_ui
-GameUI::init_ui
-GameUISingleplay::addGameObjectives
-GameLayer::hideGameUIAndChat
+MapFileReader::MapFileReader()
+MapFileReader::createMapDef
+MapEditorHelper::populateTileFromMapEditorFile(int, int
+MapEditorHelper::handleItemIfNeeded
+MapEditorHelper::handleLever
 
 [sizes]
-tiny 8
+tiny 4
