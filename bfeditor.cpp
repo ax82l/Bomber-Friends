@@ -145,6 +145,10 @@ struct LiveApi {
     int (*tItem)(void*);
     int (*tMon)(void*);
     int (*tTag)(void*);
+    void (*tSetState)(void*, int, bool, bool, int);
+    void (*tSetStateInit)(void*, int);
+    void (*tSetItem)(void*, int, bool);
+    void (*glRecreateItem)(void*, unsigned, unsigned);
     void (*glSync)(void*, float);
     void (*glUpdateOrig)(void*, float);
     bool ready = false, hooked = false;
@@ -184,7 +188,11 @@ static bool live_resolve(void* h) {
     L.tItem = (int (*)(void*))sym(h, "_ZNK9ModelTile11getTileItemEv");
     L.tMon = (int (*)(void*))sym(h, "_ZNK9ModelTile19getMonsterTypeIfAnyEv");
     L.tTag = (int (*)(void*))sym(h, "_ZNK9ModelTile12getLinkedTagEv");
-    L.ready = L.gmTileOrNull && L.tState && L.tItem && L.tMon && L.tTag && L.createCampaign && L.kaniInst && L.replaceScreen && L.gsInst && L.gsGetModel && L.gmGetLayer && L.glPause && L.gmState && L.gmW && L.gmH && L.gmTileType && L.glZoom && L.glSync;
+    L.tSetState = (void (*)(void*, int, bool, bool, int))sym(h, "_ZN9ModelTile12setTileStateE9TileStatebbi");
+    L.tSetStateInit = (void (*)(void*, int))sym(h, "_ZN9ModelTile16setTileStateInitE9TileState");
+    L.tSetItem = (void (*)(void*, int, bool))sym(h, "_ZN9ModelTile11setTileItemE8TileItemb");
+    L.glRecreateItem = (void (*)(void*, unsigned, unsigned))sym(h, "_ZN9GameLayer25recreateItemSpriteForTileEjj");
+    L.ready = L.tSetState && L.tSetStateInit && L.tSetItem && L.glRecreateItem && L.gmTileOrNull && L.tState && L.tItem && L.tMon && L.tTag && L.createCampaign && L.kaniInst && L.replaceScreen && L.gsInst && L.gsGetModel && L.gmGetLayer && L.glPause && L.gmState && L.gmW && L.gmH && L.gmTileType && L.glZoom && L.glSync;
     return L.ready;
 }
 
@@ -228,7 +236,22 @@ static void live_dump() {
     blog("[LIVE] dump written: %ux%u cells, %d without tile -> %slive_grid.txt", w, h, nulls, g_filesDir.c_str());
 }
 
+// stage 3: change ONE cell of the frozen scene; our frozen update syncs the sprites every frame, so the picture follows by itself
+static void live_set(const live::Cmd& c) {
+    if (g_liveMode.load() != 2 || !g_liveGm || !g_liveGl || !L.ready) { blog("[LIVE] set: nothing frozen (start a level first)"); return; }
+    unsigned w = L.gmW(g_liveGm), h = L.gmH(g_liveGm);
+    if ((unsigned)c.x >= w || (unsigned)c.y >= h) { blog("[LIVE] set: cell (%d,%d) is outside the %ux%u map", c.x, c.y, w, h); return; }
+    void* t = L.gmTileOrNull(g_liveGm, (unsigned)c.x, (unsigned)c.y);
+    if (!t) { blog("[LIVE] set: no tile at (%d,%d)", c.x, c.y); return; }
+    int s0 = L.tState(t), i0 = L.tItem(t);
+    if (c.item) { L.tSetItem(t, c.v, true); L.glRecreateItem(g_liveGl, (unsigned)c.x, (unsigned)c.y); }
+    else if (c.init) L.tSetStateInit(t, c.v);
+    else L.tSetState(t, c.v, true, true, 0);
+    blog("[LIVE] %s (%d,%d): state %d -> %d (wanted %d), item %d -> %d (wanted %s)", c.item ? "item" : c.init ? "seti" : "set", c.x, c.y, s0, L.tState(t), c.item ? s0 : c.v, i0, L.tItem(t), c.item ? std::to_string(c.v).c_str() : "-");
+}
+
 static void live_run(const live::Cmd& c) {   // runs on the cocos thread
+    if (c.set || c.item) { live_set(c); return; }
     if (c.dump) { live_dump(); return; }
     if (c.off) { g_liveMode = 0; blog("[LIVE] off: stock GameLayer::update is back (the model stays paused)"); return; }
     if (!live_resolve(g_liveH)) { blog("[LIVE] missing symbols, nothing started"); return; }
@@ -258,7 +281,7 @@ static void* live_watch(void*) {   // polls the command file twice a second; the
         if (FILE* f = fopen(path.c_str(), "r")) { char b[64] = {0}; size_t n = fread(b, 1, sizeof(b) - 1, f); fclose(f); txt.assign(b, n); }
         remove(path.c_str());
         live::Cmd c = live::parse_cmd(txt);
-        blog("[LIVE] command file: '%s' -> %s", txt.substr(0, 20).c_str(), c.ok ? (c.off ? "off" : c.dump ? "dump" : "start") : "unusable (use: <level 1-380> [0|1]  or  off)");
+        blog("[LIVE] command file: '%s' -> %s", txt.substr(0, 20).c_str(), c.ok ? (c.off ? "off" : c.dump ? "dump" : (c.set || c.item) ? "set cell" : "start") : "unusable (use: <level 1-380> [0|1]  or  off)");
         if (!c.ok || !g_perform || !g_liveSched) continue;
         g_perform(g_liveSched, [c]() { live_run(c); });
     }
