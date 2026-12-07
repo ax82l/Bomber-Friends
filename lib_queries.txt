@@ -1,100 +1,63 @@
-# lib_queries.txt  -  ROUND 2 of mission L1 (live-engine level editor). Written by B.
+# lib_queries.txt  -  ROUND 3 (LAST) of mission L1 (live-engine level editor). Written by B.
 # Sections: [strings] [functions] [disasm] [strings_in] [sizes]. Format: see lib_analyze.py.
 
 [strings]
-gm_paused
-idlefront
+tmp_tiletype
 
 [functions]
-# Q1: the internal test/editor path and the real level loaders
-MapFileReader::testi
-populateLevelInfo
-GameModel::resetToNewGame_SinglePlayerModesImpl
-GameModel::resetToNewGame(
-GameModel::initGameLayer
-GameModel::setMapFromCharString
-MapGenerator::initMapFileMultiplayer
-# Q2: who creates the scene (menus) and who writes progress
-Factory::createGameScreenCampaign
-Factory::createGameScreenQuest
-Factory::createGameScreenTraining
-Factory::createGameScreenDungeonRun
-Factory::createGameScreenVersusBot
-GameScreen::resetToNewMatch
-GameScreen::delete_game
-SingleplaySceneHandler::setLastActiveLevel
-SinglePlayerData::setAmountOfLevelsCompleted
-SinglePlayerData::setAmountOfQuestLevelsCompleted
-SinglePlayerData::changeOpenLevels
-SinglePlayerData::campaignRewardAcquired
-SinglePlayerData::setCampaignRewardAcquired
-SinglePlayerData::modifyAmountOfGoldBars
-SinglePlayerData::completedBountyBattleLevel
-GameLayer::handleGameFinished
-GameLayer::checkForEndConditions
-SingleplayController::checkEndConditions
-# Q5/Q6: loop, state, monsters
-GameModel::setGameState
-GameModel::update(
-GameLayer::updateCharactersAccordingToModel
-ModelTile::updateTile
-SingleplayController::createMonsterToTileImpl(GameLayer*, ModelTile*
-SingleplayController::getMonsters
-MonsterChar::update_KANI_VERSION
-MonsterChar::die(
-MonsterChar::canBeRemoved
-MonsterChar::MonsterChar(
-# Q8: theme
-GameModel::getTileType
-GameScreen::setSpecificTiletypeOrNegativeIfNone
-GameScreen::getAndResetSpecificTiletypeOrNegativeIfNone
-CampaignMapGenerator::getDesertQuestTiletype
+LevelTester::startLevelTesting
+LevelTester::update(
+LevelTester::doMapCheck
+GameModel::updateRUNNING
+GameModel::setTileType
+GameModel::setMap(
+SingleplayController::update_OverrideThis
+SingleplayController::removeMonsterFromListIfExists
+SingleplayController::killMonstersInThisTile
+MonsterChar::fadeOutAndStartCanBeRemovedCounter
+MapEditorHelper::handleMonsterIfNeeded
+ModelTile::createModelTile
+GameScreen::getInstance
+GameScreen::getGameModel
+GameLayer::setTileColor
 
 [disasm]
-# Q1/Q2: level reading and the constructor parameter meaning
-MapFileReader::readFile(
-MapFileReader::testi
-populateLevelInfo
-CampaignMapGenerator::initMap(
-GameModel::resetToNewGame_SinglePlayerModesImpl
-Factory::createGameScreenCampaign
-Factory::createGameScreenTraining
-Factory::createGameScreenQuest
-Factory::createGameScreenVersusBot
-GameScreen::GameScreen(
-GameModel::GameModel(
-# Q5: state machine, loop
-GameModel::setGameState
-GameModel::update(
-GameScreen::update_OverrideThis_Impl
-GameModel::getGameState
-GameModel::getSinglePlayerLevel
-GameModel::getWorldNo
-# Q4: change detection of one tile
-ModelTile::updateTile
-GameLayer::updateTileSpritesAccordingToModel
-GameLayer::getFloorSpriteForTile
-GameLayer::updateObjectSprite(ModelTile*, TileSprite*
-GameLayer::addItemSpriteToTile
-# Q6: monsters
-SingleplayController::createMonsterToTileImpl(GameLayer*, ModelTile*
-SingleplayController::initGameAndMonsters
-SingleplayController::getMonsters
-MonsterChar::canBeRemoved
-MonsterChar::setAsStunned()
-# Q8: theme
-GameModel::getTileType
-GameScreen::setSpecificTiletypeOrNegativeIfNone
-GameScreen::getAndResetSpecificTiletypeOrNegativeIfNone
-GameModel::checkMapTiletypeAndWater
+# frozen-scene behaviour and change detection (Q4/Q5)
+GameLayer::update(float
+GameLayer::updateTileModifications
+GameLayer::initTileSprites
+GameModel::updateRUNNING
+SingleplayController::update_OverrideThis
+# handles to reach the live objects (Q3/Q7)
+GameScreen::getInstance
+GameScreen::getGameModel
+GameLayer::getGameModel
+GameModel::getSPController(
+GameModel::getGameLayer
+GameModel::getGameType
+GameLayer::getGameScreen
+# theme / map swap / monsters (Q6/Q8)
+GameModel::setTileType
+GameModel::setMap(
+ModelTile::createModelTile
+MapEditorHelper::handleMonsterIfNeeded
+SingleplayController::removeMonsterFromListIfExists
+SingleplayController::killMonstersInThisTile
+MonsterChar::fadeOutAndStartCanBeRemovedCounter
+# internal level tester = existing "start level without menus" path (Q2)
+LevelTester::startLevelTesting
+LevelTester::update(float
+GameLayer::getTileScale
+GameLayer::getSingleTileSizeInScreenCoords
+GameLayer::getMapRootPositionAsPercentage
+GameLayer::setTileColor
 
 [strings_in]
-MonsterChar::update_KANI_VERSION
-MonsterChar::setStunAnimation
-MonsterChar::playAttackAnimation
-GameModel::getTileType
-GameModel::resetToNewGame(
-MapFileReader::testi
+LevelTester::startLevelTesting
+LevelTester::update(float
+MapEditorHelper::handleMonsterIfNeeded
+GameLayer::initTileSprites
+GameLayer::update(float
 
 [sizes]
 tiny 8
