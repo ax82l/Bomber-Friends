@@ -320,6 +320,7 @@ def main():
     objdump = "arm-linux-gnueabihf-objdump"
     if "--objdump" in sys.argv: objdump = sys.argv[sys.argv.index("--objdump") + 1]
     os.makedirs(os.path.join(out, "disasm"), exist_ok=True)
+    os.makedirs(os.path.join(out, "disasm_raw"), exist_ok=True)
     diag = []
     Q = read_queries(qpath)
     funcs = read_symbols(so)
@@ -389,6 +390,13 @@ def main():
             fn = re.sub(r"[^A-Za-z0-9_.-]+", "_", n)[:90] + "_%x.txt" % ad
             open(os.path.join(out, "disasm", fn), "w").write(cap("# %s  @0x%x  size=%d  thumb=%s   (annotations after ';' = string loaded by add rX,pc / adr, or ASCII char in cmp/subs)\n%s\n" % (n, ad, funcs[ad][1], funcs[ad][2], "\n".join(lines))))
         if not match(q): diag.append("disasm: no function matches '%s'" % q)
+    # (c1b) [disasm_raw]: same as [disasm] but WITH the raw instruction bytes (to recover constants hidden in literal pools that objdump mis-decodes)
+    for q in Q.get("disasm_raw", []):
+        for n, ad in match(q)[:3]:
+            txt = sh([objdump, "-d", "-w", "--start-address=0x%x" % ad, "--stop-address=0x%x" % (ad + funcs[ad][1]), so])
+            fn = re.sub(r"[^A-Za-z0-9_.-]+", "_", n)[:90] + "_%x.txt" % ad
+            open(os.path.join(out, "disasm_raw", fn), "w").write(cap("# RAW %s @0x%x size=%d\n%s\n" % (n, ad, funcs[ad][1], txt)))
+        if not match(q): diag.append("disasm_raw: no function matches '%s'" % q)
     # (c2) [strings_in]: every string literal referenced by a function, in order of first use
     o = ["# [strings_in]: string literals loaded by each function (add rX,pc / adr targets that are printable C strings), sorted by first use.",
          "# columns: instruction address, string address, text. Strings reached by other patterns (absolute pointers, tables) are not listed."]

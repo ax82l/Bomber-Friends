@@ -1,31 +1,9 @@
-# lib_queries.txt  -  TASK B-L2, ROUND 2 (last). Written by B.
-# Sections: [strings] [functions] [disasm] [strings_in] [sizes]. Format: see lib_analyze.py.
+# lib_queries.txt  -  TASK B-L2, ROUND 3 (final, tiny). Written by B.
+# Needs the patched lib_analyze.py (new section [disasm_raw]).
 
-[strings]
-amppari
-zombie
-
-[functions]
+[disasm_raw]
 MapFileReader::MapFileReader()
-MapFileReader::addGID
-MapFileReader::createMapDef
-MapEditorHelper::populateTileFromMapEditorFile(int, int
-MapEditorHelper::handleItemIfNeeded
-MapEditorHelper::handleLever
-
-[disasm]
-MapFileReader::MapFileReader()
-MapFileReader::addGID
-MapFileReader::createMapDef
-MapEditorHelper::populateTileFromMapEditorFile(int, int
-MapEditorHelper::handleItemIfNeeded
-
-[strings_in]
-MapFileReader::MapFileReader()
-MapFileReader::createMapDef
-MapEditorHelper::populateTileFromMapEditorFile(int, int
-MapEditorHelper::handleItemIfNeeded
-MapEditorHelper::handleLever
+getTileStateAndItem(
 
 [sizes]
-tiny 4
+tiny 1
