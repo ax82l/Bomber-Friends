@@ -164,7 +164,7 @@ static std::atomic<int> g_liveMode(0);   // 0 off (stock behaviour), 1 starting,
 static void* g_liveH = nullptr;
 static void* g_liveGm = nullptr;   // GameModel / GameLayer of the frozen scene (valid only while g_liveMode == 2)
 static void* g_liveGl = nullptr;
-static void* g_liveSched = nullptr;
+static std::atomic<void*> g_liveSched(nullptr);   // set LAST (after g_perform): the guard thread waits for it
 typedef void (*PerformFn)(void*, std::function<void()>);
 static PerformFn g_perform = nullptr;
 
@@ -332,6 +332,9 @@ static void live_run(const live::Cmd& c, int tries = 900) {   // runs on the coc
 
 static void* live_watch(void*) {   // polls the command file twice a second; the work itself runs on the cocos thread
     std::string path = g_filesDir + "live_start.txt";
+    remove(path.c_str());   // a command left over from an earlier session must never run at game start (the game is not initialised yet)
+    sleep(5);
+    remove(path.c_str());
     for (;;) {
         usleep(500000);
         if (!file_exists(path)) continue;
@@ -411,7 +414,7 @@ static void worker() {
     if (!perform) return;
     perform(sched, [h, dir]() { on_cocos_thread(h, dir); });
     blog("scheduled function on cocos thread");
-    g_liveH = h; g_liveSched = sched; g_perform = perform;
+    g_liveH = h; g_perform = perform; g_liveSched = sched;
     pthread_t lw;
     pthread_create(&lw, nullptr, live_watch, nullptr);
     pthread_detach(lw);
@@ -433,23 +436,29 @@ static void* guard_main(void*) {
     FUPurge purge = (FUPurge)dlsym(h, "_ZN7cocos2d9FileUtils18purgeCachedEntriesEv");
     blog("[GUARD] symbols: sharedFileUtils=%p addSearchPath=%p getSearchPaths=%p purge=%p", (void*)pFU, (void*)addP, (void*)getSP, (void*)purge);
     if (!pFU || !addP || !getSP) return nullptr;
-    int adds = 0;
-    bool seen = false;
+    // IMPORTANT (crash found on device, SoundDecoder thread, libstagefright): this thread used to call addSearchPath/purgeCachedEntries itself while the
+    // game's own threads were using FileUtils (a data race that corrupts the heap). Now this thread only WAITS; every change of the FileUtils runs
+    // on the game's cocos thread through the scheduler (the same thing the game itself does), and only once that scheduler is known.
+    static int adds = 0;
     for (long i = 0;; i++) {
-        usleep(i < 1200 ? 50000 : 1000000);  // every 50 ms for the first minute, then every second
-        void* fu = *pFU;
-        if (!fu || !readable(fu)) continue;
-        if (!seen) { seen = true; blog("[GUARD] game's FileUtils exists"); usleep(150000); }
-        const std::vector<std::string>& v = getSP(fu);
-        if (v.empty() || v.front() != g_filesDir) {
-            if (adds < 30) {
-                bool again = !v.empty();
-                addP(fu, g_filesDir, true);
-                if (purge) purge(fu);
-                adds++;
-                blog("[GUARD] search path %s (#%d, %zu paths now)", again ? "RE-ADDED" : "added", adds, getSP(fu).size());
+        usleep(1000000);
+        PerformFn pf = g_perform;
+        void* sched = g_liveSched.load();
+        if (!sched || !pf) continue;   // before the scheduler exists we touch nothing
+        pf(sched, [pFU, addP, getSP, purge]() {
+            void* fu = *pFU;
+            if (!fu || !readable(fu)) return;
+            const std::vector<std::string>& v = getSP(fu);
+            if (v.empty() || v.front() != g_filesDir) {
+                if (adds < 30) {
+                    bool again = !v.empty();
+                    addP(fu, g_filesDir, true);
+                    if (purge) purge(fu);
+                    adds++;
+                    blog("[GUARD] search path %s on the cocos thread (#%d, %zu paths now)", again ? "RE-ADDED" : "added", adds, getSP(fu).size());
+                }
             }
-        }
+        });
     }
     return nullptr;
 }
