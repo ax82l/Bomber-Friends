@@ -2,6 +2,8 @@
 // UI/editor logic lives in bfed.h (owner: C). Shared plumbing lives in bfcore.h.
 #include "bfcore.h"
 #include "bfed.h"
+#include "bfed_live.h"
+#include <atomic>
 
 // ---------- startup self-tests (log only) ----------
 static void run_tests() {
@@ -121,6 +123,113 @@ static bool hook_slot(void* h, const char* name, void* repl, TouchFn* orig) {
     return c.count > 0;
 }
 
+
+// ---------- LIVE-ENGINE, stage 1: start a REAL campaign level with the game's own engine and freeze it ----------
+// Safety design (report B-L1): while live mode is on, GameLayer::update is REPLACED by live_update, so the stock update never runs
+// (no model stepping, no checkForEndConditions -> no progress writes). The level end dialogs are therefore unreachable.
+struct LiveApi {
+    void* (*createCampaign)(int);
+    void* (*kaniInst)();
+    void (*replaceScreen)(void*, void*, bool);
+    void* (*gsInst)(bool);
+    void* (*gsGetModel)(void*);
+    void* (*gmGetLayer)(void*);
+    void (*glPause)(void*);
+    int (*gmState)(void*);
+    unsigned (*gmW)(void*);
+    unsigned (*gmH)(void*);
+    int (*gmTileType)(void*);
+    float (*glZoom)(void*);
+    void (*glSync)(void*, float);
+    void (*glUpdateOrig)(void*, float);
+    bool ready = false, hooked = false;
+};
+static LiveApi L;
+static std::atomic<int> g_liveMode(0);   // 0 off (stock behaviour), 1 starting, 2 frozen
+static void* g_liveH = nullptr;
+static void* g_liveSched = nullptr;
+typedef void (*PerformFn)(void*, std::function<void()>);
+static PerformFn g_perform = nullptr;
+
+static void live_update(void* self, float dt) {
+    int m = g_liveMode.load();
+    if (m == 0) { if (L.glUpdateOrig) L.glUpdateOrig(self, dt); return; }
+    if (m == 2 && L.glSync) L.glSync(self, 0.0f);   // sprites follow the model; nothing else runs
+}
+
+static bool live_resolve(void* h) {
+    if (L.ready) return true;
+    L.createCampaign = (void* (*)(int))sym(h, "_ZN7Factory24createGameScreenCampaignEi");
+    L.kaniInst = (void* (*)())sym(h, "_ZN9KaniScene11getInstanceEv");
+    L.replaceScreen = (void (*)(void*, void*, bool))sym(h, "_ZN9KaniScene24replaceTopmostKaniScreenEP14KaniScreenBaseb");
+    L.gsInst = (void* (*)(bool))sym(h, "_ZN10GameScreen11getInstanceEb");
+    L.gsGetModel = (void* (*)(void*))sym(h, "_ZN10GameScreen12getGameModelEv");
+    L.gmGetLayer = (void* (*)(void*))sym(h, "_ZN9GameModel12getGameLayerEv");
+    L.glPause = (void (*)(void*))sym(h, "_ZN9GameLayer9pauseGameEv");
+    L.gmState = (int (*)(void*))sym(h, "_ZN9GameModel12getGameStateEv");
+    L.gmW = (unsigned (*)(void*))sym(h, "_ZN9GameModel11getMapWidthEv");
+    L.gmH = (unsigned (*)(void*))sym(h, "_ZN9GameModel12getMapHeightEv");
+    L.gmTileType = (int (*)(void*))sym(h, "_ZN9GameModel11getTileTypeEv");
+    L.glZoom = (float (*)(void*))sym(h, "_ZN9GameLayer12getZoomLevelEv");
+    L.glSync = (void (*)(void*, float))sym(h, "_ZN9GameLayer33updateTileSpritesAccordingToModelEf");
+    L.ready = L.createCampaign && L.kaniInst && L.replaceScreen && L.gsInst && L.gsGetModel && L.gmGetLayer && L.glPause && L.gmState && L.gmW && L.gmH && L.gmTileType && L.glZoom && L.glSync;
+    return L.ready;
+}
+
+static void live_poll(int tries) {   // runs on the cocos thread, once per frame, until the new GameScreen has a model and a layer
+    void* gs = L.gsInst(false);
+    // GameScreen+620 is the GameLayer* (INFERRED by B): do not call getGameModel() before it is set
+    void* glRaw = (gs && readable((char*)gs + 620)) ? *(void**)((char*)gs + 620) : nullptr;
+    void* gm = glRaw ? L.gsGetModel(gs) : nullptr;
+    void* gl = gm ? L.gmGetLayer(gm) : nullptr;
+    if (!gl) {
+        if (tries > 0) g_perform(g_liveSched, [tries]() { live_poll(tries - 1); });
+        else { blog("[LIVE] timeout: no GameLayer after the screen was created (gs=%p raw=%p gm=%p)", gs, glRaw, gm); g_liveMode = 0; }
+        return;
+    }
+    int before = L.gmState(gm);
+    L.glPause(gl);
+    int after = L.gmState(gm);
+    g_liveMode = 2;
+    blog("[LIVE] FROZEN: gs=%p gm=%p gl=%p state %d -> %d, map %ux%u, tiletype %d, zoom %.3f", gs, gm, gl, before, after, L.gmW(gm), L.gmH(gm), L.gmTileType(gm), L.glZoom(gl));
+}
+
+static void live_run(const live::Cmd& c) {   // runs on the cocos thread
+    if (c.off) { g_liveMode = 0; blog("[LIVE] off: stock GameLayer::update is back (the model stays paused)"); return; }
+    if (!live_resolve(g_liveH)) { blog("[LIVE] missing symbols, nothing started"); return; }
+    if (!L.hooked) {
+        TouchFn orig = nullptr;
+        if (!hook_slot(g_liveH, "_ZN9GameLayer6updateEf", (void*)live_update, &orig) || !orig) { blog("[LIVE] could not replace GameLayer::update: REFUSING to start a level (progress safety)"); return; }
+        L.glUpdateOrig = (void (*)(void*, float))(void*)orig;
+        L.hooked = true;
+    }
+    g_liveMode = 1;
+    blog("[LIVE] starting campaign level %d (replace flag %d)", c.level, (int)c.flag);
+    void* scr = L.createCampaign(c.level);
+    void* kani = L.kaniInst();
+    blog("[LIVE] screen=%p kaniScene=%p", scr, kani);
+    if (!scr || !kani) { g_liveMode = 0; blog("[LIVE] null screen or scene, abort"); return; }
+    L.replaceScreen(kani, scr, c.flag);
+    blog("[LIVE] replaceTopmostKaniScreen returned");
+    g_perform(g_liveSched, []() { live_poll(600); });
+}
+
+static void* live_watch(void*) {   // polls the command file twice a second; the work itself runs on the cocos thread
+    std::string path = g_filesDir + "live_start.txt";
+    for (;;) {
+        usleep(500000);
+        if (!file_exists(path)) continue;
+        std::string txt;
+        if (FILE* f = fopen(path.c_str(), "r")) { char b[64] = {0}; size_t n = fread(b, 1, sizeof(b) - 1, f); fclose(f); txt.assign(b, n); }
+        remove(path.c_str());
+        live::Cmd c = live::parse_cmd(txt);
+        blog("[LIVE] command file: '%s' -> %s", txt.substr(0, 20).c_str(), c.ok ? (c.off ? "off" : "start") : "unusable (use: <level 1-380> [0|1]  or  off)");
+        if (!c.ok || !g_perform || !g_liveSched) continue;
+        g_perform(g_liveSched, [c]() { live_run(c); });
+    }
+    return nullptr;
+}
+
 // ---------- runs on the game's own (GL) thread ----------
 static void on_cocos_thread(void* h, void* dir) {
     ensure_files_dir();
@@ -186,6 +295,10 @@ static void worker() {
     if (!perform) return;
     perform(sched, [h, dir]() { on_cocos_thread(h, dir); });
     blog("scheduled function on cocos thread");
+    g_liveH = h; g_liveSched = sched; g_perform = perform;
+    pthread_t lw;
+    pthread_create(&lw, nullptr, live_watch, nullptr);
+    pthread_detach(lw);
 }
 
 static void* thread_main(void*) { worker(); return nullptr; }
