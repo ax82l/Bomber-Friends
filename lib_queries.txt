@@ -1,118 +1,107 @@
-# lib_queries.txt  -  edited by the Lead, read by ci/scripts/lib_analyze.py (workflow "Analyze lib")
-# Sections: [strings] [functions] [disasm] [sizes].  '#' = comment, empty lines ignored.
-# [strings]  : exact text as it appears in the library's rodata. For each: which functions reference it.
-#              prefix a line with ~ to match any string that CONTAINS the text.
-# [functions]: demangled-name SUBSTRING (case-sensitive). For each match: callers and callees (direct calls only).
-#              prefix a line with * to list up to 80 matches (default 6).
-# [disasm]   : demangled-name SUBSTRING, or addr:0x1234ab. Writes the disassembly of up to 3 matches each.
-# [strings_in]: demangled-name SUBSTRING. For each function (up to 3 matches): EVERY string literal it loads (add rX,pc / adr), in order of first use -> strings_in.txt
-# [sizes]    : one line "top N" (N largest functions) and/or "tiny N" (functions of <= N bytes).
+# lib_queries.txt  -  ROUND 1 of mission L1 (live-engine level editor). Written by B.
+# Sections: [strings] [functions] [disasm] [strings_in] [sizes]. Format: see lib_analyze.py.
+# [functions] gives callers/callees (direct calls). [disasm] gives up to 3 matches each.
 
 [strings]
-GOTO_DOOR
-COLLECT_ITEMS
-KILL_MONSTERS
-SAVE_PERSON
-DESTROY
-wallsAmountPercentage
-monstertypes
-animals
-statueAmount
-constantStorm
-READING MAP FILE FAILED, WOT???
-MAP_LENGTH_IS_WRONG
-gm_paused
-no_tiletex_found
-invalid_tiletype
 mapfilesbonuslevels/testmap.json
-curse_nopower
-curse_dropbombs
-~wallsAmountPercentage
-~lavaAmount
-~slimeAmount
-~monsterBoxesAmount
-~undestroyableBoxesAmount
-~statueAmount
-~animals
-~monstertypes
-~objective
-~item1
-~linktag
-~mapfiles
-~theme
-~curse_
-~editor
-~testmap
-~readFileFromEditorJson
-~invalid_tiletype
-~no_tiletex_found
-~MAP_LENGTH_IS_WRONG
+gm_paused
+MAP_LENGTH_IS_WRONG
+READING MAP FILE FAILED, WOT???
 
 [functions]
+# --- Q1: who reads levels, who starts the game scene
 MapFileReader::readFile(
 MapFileReader::readFileFromEditorJson(
 MapFileReader::readFileConvertedJson(
 MapFileReader::readFileBasicTxt(
-MapFileReader::handleObjectives(
-getObjectiveEnumFromString
+MapFileReader::readFileFromEditorJsonMultiplayer(
+GameModel::isPlayersOwnLevelEnabled
+MapEditorHelper::MapEditorHelper(CampaignMapGenerator*
+MapEditorHelper::MapEditorHelper(GameModel*
+MapEditorHelper::populateMapFromMapEditorFile
+MapEditorHelper::loadMapsFromFile
+CampaignMapGenerator::initMap(
+CampaignMapGenerator::initMapQuest
+CampaignMapGenerator::initMapMainProcedure
+# --- Q2: scene creation / level start / progress writers
+GameScreen::GameScreen(
+GameModel::GameModel(
+GameScreen::init_game(
+GameScreen::init_OverrideThis
+GameScreen::setSinglePlayerLevel_HaxForTutorial
+GameScreen::addSpLoadingScreen
+GameScreen::sendAnalyticsEvent
 GameScreen::loadNewGameLayerOnTopOfOldOne
 GameLayer::createNewMapOnTopOfTheOldOne
-GameScreen::resetToNewMatch
-GameScreen::setSinglePlayerLevel_HaxForTutorial
-GameScreen::setSpecificTiletypeOrNegativeIfNone
-GameLayer::pauseGame
+GameLayer::initGame(
+GameLayer::initTileSprites
+GameLayer::GameLayer(
+GameLayer::createLevelStartDialog
+SingleplayController::SingleplayController(
+SingleplayController::initGameAndMonsters
+SinglePlayerData::questLevelProgress
+SinglePlayerData::playMusicAccordingToLevel
 cocos2d::Director::replaceScene
 cocos2d::Director::pushScene
-*MapFileReader::
-*MapEditorHelper
-isPlayersOwnLevelEnabled
-GameScreen::resetToNewMatch
-*LevelInfo::
-GameModel::getMerchantItemsFromMapLoader
-Helpers::xorObfuscate
-egaes256_decrypt_ecb
-egaes256_init
-cocos2d::FileUtils::getStringFromFile
-cocos2d::FileUtils::getDataFromFile
-CampaignMapGenerator::initMap(
-CampaignMapGenerator::populateMapOriginal
+# --- Q5/Q7: loop, pause, zoom
+GameScreen::update_OverrideThis_Impl
+GameScreen::update_OverrideThis(
+GameLayer::update(
+GameLayer::pauseGame
+GameLayer::resumeGame
+GameLayer::setZoomLevel
+GameLayer::getZoomLevel
+# --- Q4/Q6: refresh one tile / spawn monsters
+GameLayer::getTileSprite(ModelTile*
+GameLayer::updateTileSpritesAccordingToModel
+GameLayer::updateTileModifications
+GameLayer::recreateItemSpriteForTile
+SingleplayController::createMonsterToTileStatic
+SingleplayController::createMonsterToStartOfGame
+MonsterChar::createMonster(
+MonsterChar::forceSetAnimation
+MonsterChar::setNormalAnimation
 
 [disasm]
-getObjectiveEnumFromString
-MapFileReader::handleObjectives(
-getMonsterDataForWorld(
-GameModel::getDefaultDamageAmountForThisWorld
-GameModel::getTileType
+# --- Q3: model layout (small accessors)
+GameModel::getTile(
+GameModel::getMapWidth
+GameModel::getMapHeight
+GameModel::getMap(
+GameModel::getMapSize
+GameModel::getTileForCoordinatesOrNULL(unsigned int
+ModelTile::getTileCoords
+ModelTile::getTileItem
+ModelTile::getMonsterTypeIfAny
+ModelTile::getLinkedTag
+ModelTile::setTileItem(TileItem, bool
+ModelTile::setTileState(
+ModelTile::setMonsterType
 ModelTile::getRandomSeedFromThisTile
-CampaignMapGenerator::populateMapOriginal
-GameScreen::setSpecificTiletypeOrNegativeIfNone
-MapFileReader::readFileConvertedJson
-populateMonsterTypes
-MapFileReader::decodeAsciiMap
-getTileStateAndItem
-GameModel::setMapFromCharString
-MapFileReader::readPropertiesFromTileLayerInTisNewTiled_V_1_2
-MapEditorHelper::handleLever
-addr:0x1015b14
-addr:0x74d5a8
-MapFileReader::readFileBasicTxt
-MapFileReader::readFileFromEditorJson
-GameModel::getTagValueForTile
-CampaignMapGenerator::initMap(
-CampaignMapGenerator::initMapMainProcedure
+# --- Q5: freeze / zoom / camera
+GameLayer::pauseGame
+GameLayer::resumeGame
+GameLayer::setZoomLevel
+GameLayer::getZoomLevel
+GameLayer::getMapRootNode
+GameLayer::getTileSprite(ModelTile*
+GameLayer::getTileSprite(unsigned int
+GameLayer::setMapRootPositionAsPercentage
+GameLayer::convertScreenCoordinatesToWholeTileCoordinates
+GameModel::isPlayersOwnLevelEnabled
+# --- Q4/Q2
+GameLayer::createNewMapOnTopOfTheOldOne
+GameScreen::loadNewGameLayerOnTopOfOldOne
+GameLayer::recreateItemSpriteForTile
+MonsterChar::forceSetAnimation
+MonsterChar::setNormalAnimation
+
+[strings_in]
+GameScreen::GameScreen(
+GameScreen::loadNewGameLayerOnTopOfOldOne
+GameLayer::createNewMapOnTopOfTheOldOne
+GameLayer::pauseGame
+MapEditorHelper::populateMapFromMapEditorFile
 
 [sizes]
-top 300
 tiny 24
-
-# --- [strings_in] (TASK_B7): supported by lib_analyze.py since B-B7
-[strings_in]
-MapFileReader::readPropertiesFromTileLayerInTisNewTiled_V_1_2
-MapFileReader::readPropertiesFromTileLayerInTisOldTiled
-MapFileReader::decodeAsciiMap
-getTileStateAndItem
-MapFileReader::readFileBasicTxt
-MapFileReader::readFileFromEditorJson
-MapFileReader::readFileConvertedJson
-MapFileReader::handleObjectives
-GameModel::setMapFromCharString
