@@ -140,6 +140,11 @@ struct LiveApi {
     unsigned (*gmH)(void*);
     int (*gmTileType)(void*);
     float (*glZoom)(void*);
+    void* (*gmTileOrNull)(void*, unsigned, unsigned);
+    int (*tState)(void*);
+    int (*tItem)(void*);
+    int (*tMon)(void*);
+    int (*tTag)(void*);
     void (*glSync)(void*, float);
     void (*glUpdateOrig)(void*, float);
     bool ready = false, hooked = false;
@@ -147,6 +152,8 @@ struct LiveApi {
 static LiveApi L;
 static std::atomic<int> g_liveMode(0);   // 0 off (stock behaviour), 1 starting, 2 frozen
 static void* g_liveH = nullptr;
+static void* g_liveGm = nullptr;   // GameModel / GameLayer of the frozen scene (valid only while g_liveMode == 2)
+static void* g_liveGl = nullptr;
 static void* g_liveSched = nullptr;
 typedef void (*PerformFn)(void*, std::function<void()>);
 static PerformFn g_perform = nullptr;
@@ -172,7 +179,12 @@ static bool live_resolve(void* h) {
     L.gmTileType = (int (*)(void*))sym(h, "_ZN9GameModel11getTileTypeEv");
     L.glZoom = (float (*)(void*))sym(h, "_ZN9GameLayer12getZoomLevelEv");
     L.glSync = (void (*)(void*, float))sym(h, "_ZN9GameLayer33updateTileSpritesAccordingToModelEf");
-    L.ready = L.createCampaign && L.kaniInst && L.replaceScreen && L.gsInst && L.gsGetModel && L.gmGetLayer && L.glPause && L.gmState && L.gmW && L.gmH && L.gmTileType && L.glZoom && L.glSync;
+    L.gmTileOrNull = (void* (*)(void*, unsigned, unsigned))sym(h, "_ZN9GameModel27getTileForCoordinatesOrNULLEjj");
+    L.tState = (int (*)(void*))sym(h, "_ZNK9ModelTile12getTileStateEv");
+    L.tItem = (int (*)(void*))sym(h, "_ZNK9ModelTile11getTileItemEv");
+    L.tMon = (int (*)(void*))sym(h, "_ZNK9ModelTile19getMonsterTypeIfAnyEv");
+    L.tTag = (int (*)(void*))sym(h, "_ZNK9ModelTile12getLinkedTagEv");
+    L.ready = L.gmTileOrNull && L.tState && L.tItem && L.tMon && L.tTag && L.createCampaign && L.kaniInst && L.replaceScreen && L.gsInst && L.gsGetModel && L.gmGetLayer && L.glPause && L.gmState && L.gmW && L.gmH && L.gmTileType && L.glZoom && L.glSync;
     return L.ready;
 }
 
@@ -191,10 +203,33 @@ static void live_poll(int tries) {   // runs on the cocos thread, once per frame
     L.glPause(gl);
     int after = L.gmState(gm);
     g_liveMode = 2;
+    g_liveGm = gm; g_liveGl = gl;
     blog("[LIVE] FROZEN: gs=%p gm=%p gl=%p state %d -> %d, map %ux%u, tiletype %d, zoom %.3f", gs, gm, gl, before, after, L.gmW(gm), L.gmH(gm), L.gmTileType(gm), L.glZoom(gl));
 }
 
+// stage 2, READ ONLY: one line per row y (0 = first row of the model), cells "state:item:monster:tag" separated by spaces
+static void live_dump() {
+    if (g_liveMode.load() != 2 || !g_liveGm || !L.ready) { blog("[LIVE] dump: nothing frozen (start a level first)"); return; }
+    unsigned w = L.gmW(g_liveGm), h = L.gmH(g_liveGm);
+    if (w == 0 || h == 0 || w > 200 || h > 200) { blog("[LIVE] dump: odd map size %ux%u, abort", w, h); return; }
+    std::string out = "# w=" + std::to_string(w) + " h=" + std::to_string(h) + " tiletype=" + std::to_string(L.gmTileType(g_liveGm)) + " (cells: state:item:monster:tag; '-' = no tile)\n";
+    int nulls = 0;
+    for (unsigned y = 0; y < h; y++) {
+        for (unsigned x = 0; x < w; x++) {
+            void* t = L.gmTileOrNull(g_liveGm, x, y);
+            if (!t) { out += x ? " -" : "-"; nulls++; continue; }
+            char b[64];
+            snprintf(b, sizeof b, "%s%d:%d:%d:%d", x ? " " : "", L.tState(t), L.tItem(t), L.tMon(t), L.tTag(t));
+            out += b;
+        }
+        out += "\n";
+    }
+    write_file(g_filesDir + "live_grid.txt", out);
+    blog("[LIVE] dump written: %ux%u cells, %d without tile -> %slive_grid.txt", w, h, nulls, g_filesDir.c_str());
+}
+
 static void live_run(const live::Cmd& c) {   // runs on the cocos thread
+    if (c.dump) { live_dump(); return; }
     if (c.off) { g_liveMode = 0; blog("[LIVE] off: stock GameLayer::update is back (the model stays paused)"); return; }
     if (!live_resolve(g_liveH)) { blog("[LIVE] missing symbols, nothing started"); return; }
     if (!L.hooked) {
@@ -223,7 +258,7 @@ static void* live_watch(void*) {   // polls the command file twice a second; the
         if (FILE* f = fopen(path.c_str(), "r")) { char b[64] = {0}; size_t n = fread(b, 1, sizeof(b) - 1, f); fclose(f); txt.assign(b, n); }
         remove(path.c_str());
         live::Cmd c = live::parse_cmd(txt);
-        blog("[LIVE] command file: '%s' -> %s", txt.substr(0, 20).c_str(), c.ok ? (c.off ? "off" : "start") : "unusable (use: <level 1-380> [0|1]  or  off)");
+        blog("[LIVE] command file: '%s' -> %s", txt.substr(0, 20).c_str(), c.ok ? (c.off ? "off" : c.dump ? "dump" : "start") : "unusable (use: <level 1-380> [0|1]  or  off)");
         if (!c.ok || !g_perform || !g_liveSched) continue;
         g_perform(g_liveSched, [c]() { live_run(c); });
     }
