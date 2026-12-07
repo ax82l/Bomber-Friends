@@ -149,6 +149,12 @@ struct LiveApi {
     void (*tSetStateInit)(void*, int);
     void (*tSetItem)(void*, int, bool);
     void (*glRecreateItem)(void*, unsigned, unsigned);
+    void* (*glGetUI)(void*);
+    void (*uiFadeOut)(void*, float, bool);
+    void (*uiFadeIn)(void*, float);
+    void (*nodeSetVisible)(void*, bool);
+    std::string (*monName)(int);
+    std::string (*itemName)(int);
     void (*glSync)(void*, float);
     void (*glUpdateOrig)(void*, float);
     bool ready = false, hooked = false;
@@ -192,7 +198,13 @@ static bool live_resolve(void* h) {
     L.tSetStateInit = (void (*)(void*, int))sym(h, "_ZN9ModelTile16setTileStateInitE9TileState");
     L.tSetItem = (void (*)(void*, int, bool))sym(h, "_ZN9ModelTile11setTileItemE8TileItemb");
     L.glRecreateItem = (void (*)(void*, unsigned, unsigned))sym(h, "_ZN9GameLayer25recreateItemSpriteForTileEjj");
-    L.ready = L.tSetState && L.tSetStateInit && L.tSetItem && L.glRecreateItem && L.gmTileOrNull && L.tState && L.tItem && L.tMon && L.tTag && L.createCampaign && L.kaniInst && L.replaceScreen && L.gsInst && L.gsGetModel && L.gmGetLayer && L.glPause && L.gmState && L.gmW && L.gmH && L.gmTileType && L.glZoom && L.glSync;
+    L.glGetUI = (void* (*)(void*))sym(h, "_ZN9GameLayer9getGameUIEv");
+    L.uiFadeOut = (void (*)(void*, float, bool))sym(h, "_ZN16GameUISingleplay9fadeUIOutEfb");
+    L.uiFadeIn = (void (*)(void*, float))sym(h, "_ZN16GameUISingleplay8fadeUIInEf");
+    L.nodeSetVisible = (void (*)(void*, bool))sym(h, "_ZN7cocos2d4Node10setVisibleEb");
+    L.monName = (std::string (*)(int))sym(h, "_Z14getMonsterName11MonsterType");
+    L.itemName = (std::string (*)(int))sym(h, "_Z23getDebugNameForTileItem8TileItem");
+    L.ready = L.glGetUI && L.uiFadeOut && L.uiFadeIn && L.nodeSetVisible && L.monName && L.itemName && L.tSetState && L.tSetStateInit && L.tSetItem && L.glRecreateItem && L.gmTileOrNull && L.tState && L.tItem && L.tMon && L.tTag && L.createCampaign && L.kaniInst && L.replaceScreen && L.gsInst && L.gsGetModel && L.gmGetLayer && L.glPause && L.gmState && L.gmW && L.gmH && L.gmTileType && L.glZoom && L.glSync;
     return L.ready;
 }
 
@@ -246,11 +258,57 @@ static void live_set(const live::Cmd& c) {
     int s0 = L.tState(t), i0 = L.tItem(t);
     if (c.item) { L.tSetItem(t, c.v, true); L.glRecreateItem(g_liveGl, (unsigned)c.x, (unsigned)c.y); }
     else if (c.init) L.tSetStateInit(t, c.v);
-    else L.tSetState(t, c.v, true, true, 0);
+    else L.tSetState(t, c.v, true, false, -1);   // B-L2-c: (true,false,-1) writes tile+192 AND vars+0; Init is (true,true,-1) and skips vars+0
     blog("[LIVE] %s (%d,%d): state %d -> %d (wanted %d), item %d -> %d (wanted %s)", c.item ? "item" : c.init ? "seti" : "set", c.x, c.y, s0, L.tState(t), c.item ? s0 : c.v, i0, L.tItem(t), c.item ? std::to_string(c.v).c_str() : "-");
 }
 
-static void live_run(const live::Cmd& c) {   // runs on the cocos thread
+// visible demos: itemall ITEM (on every floor cell) / repl FROM TO (every cell of state FROM becomes TO)
+static void live_all(const live::Cmd& c) {
+    if (g_liveMode.load() != 2 || !g_liveGm || !g_liveGl || !L.ready) { blog("[LIVE] all: nothing frozen (start a level first)"); return; }
+    unsigned w = L.gmW(g_liveGm), h = L.gmH(g_liveGm);
+    if (w == 0 || h == 0 || w > 200 || h > 200) return;
+    int n = 0;
+    for (unsigned y = 0; y < h; y++) for (unsigned x = 0; x < w; x++) {
+        void* t = L.gmTileOrNull(g_liveGm, x, y);
+        if (!t) continue;
+        if (c.itemAll && L.tState(t) == 1) { L.tSetItem(t, c.v, true); L.glRecreateItem(g_liveGl, x, y); n++; }
+        else if (c.repl && L.tState(t) == c.x) { L.tSetState(t, c.v, true, false, -1); n++; }
+    }
+    if (c.itemAll) blog("[LIVE] itemall %d: %d floor cells changed", c.v, n);
+    else blog("[LIVE] repl %d -> %d: %d cells changed", c.x, c.v, n);
+}
+
+// the game HUD (stats, goals, pause, zoom, joystick, bomb button): level 1 = fadeUIOut, 2 = setVisible(false) on the GameUI node, 3 = both, 0 = restore
+static void live_hud(int mode) {
+    if (!g_liveGl || !L.ready) { blog("[LIVE] hud: nothing frozen (start a level first)"); return; }
+    void* ui = L.glGetUI(g_liveGl);
+    if (!ui) { blog("[LIVE] hud: GameLayer has no GameUI"); return; }
+    if (mode == 0) { L.uiFadeIn(ui, 0.0f); L.nodeSetVisible(ui, true); blog("[LIVE] hud %p: shown again", ui); return; }
+    if (mode & 1) L.uiFadeOut(ui, 0.0f, false);
+    if (mode & 2) L.nodeSetVisible(ui, false);
+    blog("[LIVE] hud %p: mode %d (1 = fade out, 2 = setVisible false)", ui, mode);
+}
+
+// names straight from the game: MonsterType 0..105 and the TileItem numbers that have a debug name
+static void live_names() {
+    if (!live_resolve(g_liveH)) { blog("[LIVE] names: missing symbols"); return; }
+    std::string out = "# MonsterType ; getMonsterName(i)\n";
+    for (int i = 0; i <= 105; i++) out += std::to_string(i) + " ; " + L.monName(i) + "\n";
+    out += "# TileItem ; getDebugNameForTileItem(i)  (itemid_N means: no name)\n";
+    for (int i = 0; i <= 300; i++) { std::string n = L.itemName(i); if (n.rfind("itemid_", 0) != 0) out += std::to_string(i) + " ; " + n + "\n"; }
+    write_file(g_filesDir + "live_names.txt", out);
+    blog("[LIVE] names written -> %slive_names.txt (%zu bytes)", g_filesDir.c_str(), out.size());
+}
+
+static void live_run(const live::Cmd& c, int tries = 900) {   // runs on the cocos thread
+    bool needsFrozen = c.set || c.item || c.dump || c.itemAll || c.repl || c.hud;
+    if (needsFrozen && g_liveMode.load() == 1 && tries > 0) {   // the level is still starting: try again next frame
+        g_perform(g_liveSched, [c, tries]() { live_run(c, tries - 1); });
+        return;
+    }
+    if (c.names) { live_names(); return; }
+    if (c.hud) { live_hud(c.v); return; }
+    if (c.itemAll || c.repl) { live_all(c); return; }
     if (c.set || c.item) { live_set(c); return; }
     if (c.dump) { live_dump(); return; }
     if (c.off) { g_liveMode = 0; blog("[LIVE] off: stock GameLayer::update is back (the model stays paused)"); return; }
@@ -281,7 +339,7 @@ static void* live_watch(void*) {   // polls the command file twice a second; the
         if (FILE* f = fopen(path.c_str(), "r")) { char b[64] = {0}; size_t n = fread(b, 1, sizeof(b) - 1, f); fclose(f); txt.assign(b, n); }
         remove(path.c_str());
         live::Cmd c = live::parse_cmd(txt);
-        blog("[LIVE] command file: '%s' -> %s", txt.substr(0, 20).c_str(), c.ok ? (c.off ? "off" : c.dump ? "dump" : (c.set || c.item) ? "set cell" : "start") : "unusable (use: <level 1-380> [0|1]  or  off)");
+        blog("[LIVE] command file: '%s' -> %s", txt.substr(0, 20).c_str(), c.ok ? (c.off ? "off" : c.dump ? "dump" : (c.set || c.item) ? "set cell" : (c.itemAll || c.repl) ? "fill" : c.hud ? "hud" : c.names ? "names" : "start") : "unusable (use: <level 1-380> [0|1]  or  off)");
         if (!c.ok || !g_perform || !g_liveSched) continue;
         g_perform(g_liveSched, [c]() { live_run(c); });
     }

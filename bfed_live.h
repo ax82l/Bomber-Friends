@@ -3,6 +3,8 @@
 //   <files>/editor/live_start.txt   content "<level> [<replaceFlag 0|1>]"  -> start that campaign level, frozen   (e.g. "1 0")
 //   <files>/editor/live_start.txt   content "off"                         -> give the stock GameLayer::update back
 //   <files>/editor/live_start.txt   content "set X Y STATE" / "seti X Y STATE" / "item X Y ITEM" -> (stage 3) change ONE cell of the frozen scene (x = column, y = row from the top)
+//   <files>/editor/live_start.txt   content "itemall ITEM" (ITEM on every floor cell) / "repl FROM TO" (all cells of state FROM become TO) -> visible demos
+//   <files>/editor/live_start.txt   content "hud N" (0 show, 1 fade out, 2 setVisible(false), 3 both) / "names" (write live_names.txt: monster + item names from the game)
 //   <files>/editor/live_start.txt   content "dump"                        -> (stage 2, READ ONLY) write the live grid to <files>/editor/live_grid.txt
 #pragma once
 #include <cstdio>
@@ -10,13 +12,20 @@
 #include <string>
 
 namespace live {
-struct Cmd { bool ok = false; bool off = false; bool dump = false; bool set = false, item = false, init = false; int level = 1; bool flag = false; int x = 0, y = 0, v = 0; };
+struct Cmd { bool ok = false; bool off = false; bool dump = false; bool set = false, item = false, init = false, itemAll = false, repl = false, hud = false, names = false; int level = 1; bool flag = false; int x = 0, y = 0, v = 0; };
 
 inline Cmd parse_cmd(const std::string& t) {
     Cmd c;
     size_t a = t.find_first_not_of(" \t\r\n");
     if (a == std::string::npos) return c;
     if (t.compare(a, 3, "off") == 0) { c.ok = c.off = true; return c; }
+    if (t.compare(a, 5, "names") == 0) { c.ok = c.names = true; return c; }
+    if (t.compare(a, 4, "hud ") == 0) {   // hud N : 0 = show the game HUD again, 1 = fade it out, 2 = setVisible(false), 3 = both
+        int v = -1;
+        if (sscanf(t.c_str() + a + 4, "%d", &v) != 1 || v < 0 || v > 3) return c;
+        c.ok = c.hud = true; c.v = v;
+        return c;
+    }
     if (t.compare(a, 4, "dump") == 0) { c.ok = c.dump = true; return c; }
     if (t.compare(a, 4, "set ") == 0 || t.compare(a, 5, "seti ") == 0 || t.compare(a, 5, "item ") == 0) {   // set X Y STATE | seti X Y STATE (Init variant) | item X Y ITEM
         bool isItem = t[a] == 'i' && t[a + 1] == 't', isInit = t[a + 3] == 'i';
@@ -24,6 +33,18 @@ inline Cmd parse_cmd(const std::string& t) {
         size_t k = t.find(' ', a);
         if (sscanf(t.c_str() + k, "%d %d %d", &x, &y, &v) != 3 || x < 0 || y < 0 || x > 200 || y > 200 || v < 0 || v > 1000) return c;
         c.ok = true; c.set = !isItem; c.item = isItem; c.init = isInit && !isItem; c.x = x; c.y = y; c.v = v;
+        return c;
+    }
+    if (t.compare(a, 8, "itemall ") == 0) {   // itemall ITEM : put ITEM on every floor cell (state 1)
+        int v = -1;
+        if (sscanf(t.c_str() + a + 8, "%d", &v) != 1 || v < 0 || v > 1000) return c;
+        c.ok = c.itemAll = true; c.v = v;
+        return c;
+    }
+    if (t.compare(a, 5, "repl ") == 0) {   // repl FROM TO : every cell of state FROM becomes state TO
+        int f = -1, v = -1;
+        if (sscanf(t.c_str() + a + 5, "%d %d", &f, &v) != 2 || f < 0 || f > 1000 || v < 0 || v > 1000) return c;
+        c.ok = c.repl = true; c.x = f; c.v = v;
         return c;
     }
     int lv = 0, fl = 0;
