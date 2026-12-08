@@ -154,6 +154,16 @@ struct LiveApi {
     void (*uiFadeIn)(void*, float);
     void (*nodeSetVisible)(void*, bool);
     std::string (*monName)(int);
+    void* (*glMapRoot)(void*);
+    void* (*nParent)(void*);
+    float (*nPosX)(void*);
+    float (*nPosY)(void*);
+    float (*nScX)(void*);
+    float (*nScY)(void*);
+    void (*nSetPos)(void*, float, float);
+    void (*nSetScale)(void*, float);
+    struct V2 { float x, y; };
+    V2 (*nToWorld)(void*, const V2&);
     std::string (*itemName)(int);
     void (*glSync)(void*, float);
     void (*glUpdateOrig)(void*, float);
@@ -204,7 +214,16 @@ static bool live_resolve(void* h) {
     L.nodeSetVisible = (void (*)(void*, bool))sym(h, "_ZN7cocos2d4Node10setVisibleEb");
     L.monName = (std::string (*)(int))sym(h, "_Z14getMonsterName11MonsterType");
     L.itemName = (std::string (*)(int))sym(h, "_Z23getDebugNameForTileItem8TileItem");
-    L.ready = L.glGetUI && L.uiFadeOut && L.uiFadeIn && L.nodeSetVisible && L.monName && L.itemName && L.tSetState && L.tSetStateInit && L.tSetItem && L.glRecreateItem && L.gmTileOrNull && L.tState && L.tItem && L.tMon && L.tTag && L.createCampaign && L.kaniInst && L.replaceScreen && L.gsInst && L.gsGetModel && L.gmGetLayer && L.glPause && L.gmState && L.gmW && L.gmH && L.gmTileType && L.glZoom && L.glSync;
+    L.glMapRoot = (void* (*)(void*))sym(h, "_ZN9GameLayer14getMapRootNodeEv");
+    L.nParent = (void* (*)(void*))sym(h, "_ZN7cocos2d4Node9getParentEv");
+    L.nPosX = (float (*)(void*))sym(h, "_ZNK7cocos2d4Node12getPositionXEv");
+    L.nPosY = (float (*)(void*))sym(h, "_ZNK7cocos2d4Node12getPositionYEv");
+    L.nScX = (float (*)(void*))sym(h, "_ZNK7cocos2d4Node9getScaleXEv");
+    L.nScY = (float (*)(void*))sym(h, "_ZNK7cocos2d4Node9getScaleYEv");
+    L.nSetPos = (void (*)(void*, float, float))sym(h, "_ZN7cocos2d4Node11setPositionEff");
+    L.nSetScale = (void (*)(void*, float))sym(h, "_ZN7cocos2d4Node8setScaleEf");
+    L.nToWorld = (LiveApi::V2 (*)(void*, const LiveApi::V2&))sym(h, "_ZNK7cocos2d4Node19convertToWorldSpaceERKNS_4Vec2E");
+    L.ready = L.glMapRoot && L.nParent && L.nPosX && L.nPosY && L.nScX && L.nScY && L.nSetPos && L.nSetScale && L.nToWorld && L.glGetUI && L.uiFadeOut && L.uiFadeIn && L.nodeSetVisible && L.monName && L.itemName && L.tSetState && L.tSetStateInit && L.tSetItem && L.glRecreateItem && L.gmTileOrNull && L.tState && L.tItem && L.tMon && L.tTag && L.createCampaign && L.kaniInst && L.replaceScreen && L.gsInst && L.gsGetModel && L.gmGetLayer && L.glPause && L.gmState && L.gmW && L.gmH && L.gmTileType && L.glZoom && L.glSync;
     return L.ready;
 }
 
@@ -289,6 +308,17 @@ static void live_hud(int mode) {
     blog("[LIVE] hud %p: mode %d (1 = fade out, 2 = setVisible false)", ui, mode);
 }
 
+// camera calibration: where is the map root node, and where do its local points land on the screen (design coordinates)?
+static void live_cam(const live::Cmd& c) {
+    if (g_liveMode.load() != 2 || !g_liveGl || !L.ready) { blog("[LIVE] cam: nothing frozen (start a level first)"); return; }
+    void* root = L.glMapRoot(g_liveGl);
+    if (!root) { blog("[LIVE] cam: GameLayer has no map root node"); return; }
+    if (c.camSet) { L.nSetPos(root, c.fx, c.fy); L.nSetScale(root, c.fs); }
+    LiveApi::V2 o = L.nToWorld(root, LiveApi::V2{0.f, 0.f}), px = L.nToWorld(root, LiveApi::V2{100.f, 0.f}), py = L.nToWorld(root, LiveApi::V2{0.f, 100.f});
+    blog("[LIVE] cam%s: root=%p parent=%p pos=(%.2f,%.2f) scale=(%.4f,%.4f) | local(0,0)->(%.2f,%.2f) local(100,0)->(%.2f,%.2f) local(0,100)->(%.2f,%.2f)",
+         c.camSet ? " SET" : "", root, L.nParent(root), L.nPosX(root), L.nPosY(root), L.nScX(root), L.nScY(root), o.x, o.y, px.x, px.y, py.x, py.y);
+}
+
 // names straight from the game: MonsterType 0..105 and the TileItem numbers that have a debug name
 static void live_names() {
     if (!live_resolve(g_liveH)) { blog("[LIVE] names: missing symbols"); return; }
@@ -301,11 +331,12 @@ static void live_names() {
 }
 
 static void live_run(const live::Cmd& c, int tries = 900) {   // runs on the cocos thread
-    bool needsFrozen = c.set || c.item || c.dump || c.itemAll || c.repl || c.hud;
+    bool needsFrozen = c.set || c.item || c.dump || c.itemAll || c.repl || c.hud || c.camGet || c.camSet;
     if (needsFrozen && g_liveMode.load() == 1 && tries > 0) {   // the level is still starting: try again next frame
         g_perform(g_liveSched, [c, tries]() { live_run(c, tries - 1); });
         return;
     }
+    if (c.camGet || c.camSet) { live_cam(c); return; }
     if (c.names) { live_names(); return; }
     if (c.hud) { live_hud(c.v); return; }
     if (c.itemAll || c.repl) { live_all(c); return; }
@@ -342,7 +373,7 @@ static void* live_watch(void*) {   // polls the command file twice a second; the
         if (FILE* f = fopen(path.c_str(), "r")) { char b[64] = {0}; size_t n = fread(b, 1, sizeof(b) - 1, f); fclose(f); txt.assign(b, n); }
         remove(path.c_str());
         live::Cmd c = live::parse_cmd(txt);
-        blog("[LIVE] command file: '%s' -> %s", txt.substr(0, 20).c_str(), c.ok ? (c.off ? "off" : c.dump ? "dump" : (c.set || c.item) ? "set cell" : (c.itemAll || c.repl) ? "fill" : c.hud ? "hud" : c.names ? "names" : "start") : "unusable (use: <level 1-380> [0|1]  or  off)");
+        blog("[LIVE] command file: '%s' -> %s", txt.substr(0, 20).c_str(), c.ok ? (c.off ? "off" : c.dump ? "dump" : (c.set || c.item) ? "set cell" : (c.itemAll || c.repl) ? "fill" : c.hud ? "hud" : c.names ? "names" : (c.camGet || c.camSet) ? "camera" : "start") : "unusable (use: <level 1-380> [0|1]  or  off)");
         if (!c.ok || !g_perform || !g_liveSched) continue;
         g_perform(g_liveSched, [c]() { live_run(c); });
     }

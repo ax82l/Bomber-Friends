@@ -5,6 +5,7 @@
 //   <files>/editor/live_start.txt   content "set X Y STATE" / "seti X Y STATE" / "item X Y ITEM" -> (stage 3) change ONE cell of the frozen scene (x = column, y = row from the top)
 //   <files>/editor/live_start.txt   content "itemall ITEM" (ITEM on every floor cell) / "repl FROM TO" (all cells of state FROM become TO) -> visible demos
 //   <files>/editor/live_start.txt   content "hud N" (0 show, 1 fade out, 2 setVisible(false), 3 both) / "names" (write live_names.txt: monster + item names from the game)
+//   <files>/editor/live_start.txt   content "camget" (log the map root node: position, scale, where local points land on screen) / "cam X Y S" (move + scale it)
 //   <files>/editor/live_start.txt   content "dump"                        -> (stage 2, READ ONLY) write the live grid to <files>/editor/live_grid.txt
 #pragma once
 #include <cstdio>
@@ -12,13 +13,21 @@
 #include <string>
 
 namespace live {
-struct Cmd { bool ok = false; bool off = false; bool dump = false; bool set = false, item = false, init = false, itemAll = false, repl = false, hud = false, names = false; int level = 1; bool flag = false; int x = 0, y = 0, v = 0; };
+struct Cmd { bool ok = false; bool off = false; bool dump = false; bool set = false, item = false, init = false, itemAll = false, repl = false, hud = false, names = false, camGet = false, camSet = false;
+    float fx = 0, fy = 0, fs = 1; int level = 1; bool flag = false; int x = 0, y = 0, v = 0; };
 
 inline Cmd parse_cmd(const std::string& t) {
     Cmd c;
     size_t a = t.find_first_not_of(" \t\r\n");
     if (a == std::string::npos) return c;
     if (t.compare(a, 3, "off") == 0) { c.ok = c.off = true; return c; }
+    if (t.compare(a, 6, "camget") == 0) { c.ok = c.camGet = true; return c; }
+    if (t.compare(a, 4, "cam ") == 0) {   // cam X Y S : put the map root node at (X,Y) with scale S (screen/design coordinates of the parent)
+        float x = 0, y = 0, sc = 0;
+        if (sscanf(t.c_str() + a + 4, "%f %f %f", &x, &y, &sc) != 3 || sc <= 0.01f || sc > 20.f || x < -20000.f || x > 20000.f || y < -20000.f || y > 20000.f) return c;
+        c.ok = c.camSet = true; c.fx = x; c.fy = y; c.fs = sc;
+        return c;
+    }
     if (t.compare(a, 5, "names") == 0) { c.ok = c.names = true; return c; }
     if (t.compare(a, 4, "hud ") == 0) {   // hud N : 0 = show the game HUD again, 1 = fade it out, 2 = setVisible(false), 3 = both
         int v = -1;
