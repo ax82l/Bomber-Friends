@@ -9,6 +9,7 @@
 #include "bfed_levels.h"
 #include "bfed_txtlevel.h"
 #include "bfed_extras.h"
+#include "bfed_livemap.h"
 #include <chrono>
 
 // ======================================================================
@@ -80,6 +81,20 @@ static int exFilter = 0;                  // EXTRA tab view: 0 new (all kinds), 
 static const char* EXF_LBL[5] = {"NEW", "BLK", "MON", "ITM", "BAD"};
 static const int EX_BASE = 1000000;       // palList entries >= EX_BASE are indexes into `extras`; ACT_EX + i is their button id
 static const int PSEUDO = 900000;         // tool == PSEUDO + i : extra i is selected but NOT yet added to the level (it is added when first painted)
+// ---- LIVE view (the game's own scene shows the level; hooks are set by bfeditor.cpp, null in the host tests) ----
+struct LiveHooks {
+    bool (*active)() = nullptr;                                   // is a frozen game scene available?
+    void (*start)(int level) = nullptr;                           // start campaign level `level` frozen (asynchronous: the scene calls live_ready() when it is frozen)
+    void (*cell)(int c, int r, int state, int item) = nullptr;    // write one cell of the live model (state / item < 0 = leave as is)
+    bool (*touch)(float x, float y, int& c, int& r) = nullptr;    // the game's own screen -> tile conversion
+    void (*fit)(float l, float b, float r, float t) = nullptr;    // fit the whole grid into that screen rectangle
+    void (*hud)(bool hide) = nullptr;                             // hide / show the game's HUD
+};
+static LiveHooks LH;
+static bool liveOn = false;               // the live scene replaces our own drawing of the grid
+static std::set<int> liveEdited;          // cells edited since the level was loaded (only these are pushed: the game resolves e.g. brickmaybe by itself)
+static void* vpBg = nullptr;              // opaque backdrop of the viewport, hidden while the live scene shows through
+static std::string liveWarned;            // names already reported as "no live preview"
 static std::set<int> levelGids;   // every tile id present in the open level (always shown)
 static bool brOpen = false;       // level-group browser
 static int brPage = 0;
@@ -547,6 +562,7 @@ static void zoom_center(float factor) {
     apply_view();
 }
 static void refresh_cell(int L, int idx) {
+    if (liveOn) return;   // the game draws the grid
     kill(cellNodes[L][idx]);
     int g = data[L][idx];
     if (!g || !layerNode[L]) return;
@@ -770,7 +786,9 @@ static bool load_level() {
     for (int L = 0; L < 5; L++) for (int g : data[L]) if (g) levelGids.insert(g);
     compute_vp();
     hist.clear(); stroke.clear(); fng.clear();
+    liveOn = false; liveEdited.clear(); liveWarned.clear();
     build_map();
+    if (A.setVisible && vpBg) A.setVisible(vpBg, true);
     update_hist_ui();
     tool = -1;
     page = 0;
@@ -779,6 +797,10 @@ static bool load_level() {
     update_info();
     set_msg("Loaded " + rel + " (" + std::to_string(GW) + "x" + std::to_string(GH) + ", " + (hasOverride ? "our saved copy" : "original") + ")" + (isTxt ? (txtLv.padded ? " - text level, short rows were padded.  " : " - text level.  ") : ".  ") + texInfo, texKind == 3 ? 2 : 1);
     blog("[ED] loaded %s (%dx%d, %zu tile types, %s)", rel.c_str(), GW, GH, defs.size(), hasOverride ? "from our saved copy" : "original");
+    {   // campaign worlds: the game's real scene shows the level (the level file number is the campaign level number)
+        std::string sn = edl::FAM[famI].shortName;
+        if (LH.start && (sn == "W1" || sn == "W2" || sn == "W3-5" || sn == "W6" || sn == "W7")) { set_msg("Starting the live view ...", 0); LH.start(number); }
+    }
     return true;
 }
 static bool save_level() {
@@ -896,9 +918,34 @@ static void br_tap(int id) {
     set_msg(std::string(f.name) + ": " + std::to_string(f.count) + " levels (" + std::to_string(f.first) + " to " + std::to_string(f.last) + "). Number set to " + std::to_string(f.first) + " - press LOAD", 1);
 }
 // ---- editing (every change goes through here so undo/redo sees it) ----
+static void live_push(int idx) {   // an edited cell -> the live model (only edited cells: the game resolves e.g. brickmaybe by itself)
+    liveEdited.insert(idx);
+    if (!liveOn || !LH.cell || !loaded) return;
+    std::string tb, ib;
+    if (data[1][idx]) if (const Def* d = def_for(data[1][idx])) tb = d->base;
+    if (data[3][idx]) if (const Def* d = def_for(data[3][idx])) ib = d->base;
+    livemap::Cell lc = livemap::resolve(tb, ib);
+    if (!lc.unsupported.empty() && liveWarned.find("|" + lc.unsupported + "|") == std::string::npos) {
+        liveWarned += "|" + lc.unsupported + "|";
+        set_msg(lc.unsupported + ": no live preview yet (it is saved in the level file)", 1);
+    }
+    LH.cell(idx % GW, idx / GW, lc.stateOk ? lc.state : -1, lc.itemOk ? lc.item : -1);
+}
+static void live_ready() {   // called when the frozen game scene exists
+    if (!loaded || !LH.active || !LH.active()) return;
+    liveOn = true;
+    if (A.setVisible && mapNode) A.setVisible(mapNode, false);
+    if (A.setVisible && vpBg) A.setVisible(vpBg, false);
+    if (open) { if (LH.hud) LH.hud(true); if (LH.fit) LH.fit(vp.x0, vp.y0, vp.x1, vp.y1); }
+    std::set<int> pending = liveEdited;
+    for (int idx : pending) live_push(idx);
+    set_msg("Live view ready: the level is the game's real scene", 0);
+    blog("[ED] live view on (%d edited cells replayed)", (int)pending.size());
+}
 static void set_cell(int L, int idx, int v) {
     data[L][idx] = v;
     refresh_cell(L, idx);
+    live_push(idx);
 }
 static void rec_set(int L, int idx, int v) {
     if (data[L][idx] == v) return;
@@ -943,12 +990,16 @@ static void paint_cell(int c, int r) {
     rec_set(L, idx, tool);
 }
 // paint at a screen point; interpolates from the previous point of the same stroke so quick drags leave no gaps
+static bool cell_hit(float x, float y, int& c, int& r) {   // the cell under a screen point: the game's own conversion in live mode, ours otherwise
+    if (liveOn && LH.touch) { if (!LH.touch(x, y, c, r)) return false; return c >= 0 && r >= 0 && c < GW && r < GH; }
+    return edv::cell_at(view, GW, GH, x, y, c, r);
+}
 static void paint_point(float x, float y) {
     if (tool < 0 || !loaded) return;
     commit_tool();
     if (tool < 0) return;
     int c, r;
-    if (!in_vp(x, y) || !edv::cell_at(view, GW, GH, x, y, c, r)) { lastC = -1; return; }
+    if (!in_vp(x, y) || !cell_hit(x, y, c, r)) { lastC = -1; return; }
     if (lastC >= 0 && (lastC != c || lastR != r)) {
         std::vector<std::pair<int, int>> cells;
         edv::line_cells(lastC, lastR, c, r, cells);
@@ -980,8 +1031,9 @@ static void set_tmode(int m) {
     static const char* msgs[4] = {"Paint mode", "Eyedropper: tap a tile on the map to pick it", "Rectangle: drag over the map to fill an area with the selected tile", "Bucket: tap an area to fill all connected cells of the same tile"};
     set_msg(msgs[tmode], 0);
 }
-static bool cell_under(float x, float y, int& c, int& r) { return loaded && in_vp(x, y) && edv::cell_at(view, GW, GH, x, y, c, r); }
+static bool cell_under(float x, float y, int& c, int& r) { return loaded && in_vp(x, y) && cell_hit(x, y, c, r); }
 static void clamp_cell(float x, float y, int& c, int& r) {   // nearest cell, also when the finger is outside the map (rectangle drag)
+    if (liveOn && LH.touch) { int lc = 0, lr = 0; if (LH.touch(x, y, lc, lr)) { c = std::min(std::max(lc, 0), GW - 1); r = std::min(std::max(lr, 0), GH - 1); return; } }
     edv::Pt l = edv::to_local(view, x, y);
     c = (int)std::floor(l.x / edv::CELLU); int rb = (int)std::floor(l.y / edv::CELLU);
     c = std::min(std::max(c, 0), GW - 1); rb = std::min(std::max(rb, 0), GH - 1);
@@ -1155,7 +1207,7 @@ static void act(int id) {
         case ACT_FILL: set_tmode(3); break;
         case ACT_UNDO: if (loaded) do_undo(); break;
         case ACT_REDO: if (loaded) do_redo(); break;
-        case ACT_FIT: if (loaded) fit_view(); break;
+        case ACT_FIT: if (loaded) { if (liveOn && LH.fit) LH.fit(vp.x0, vp.y0, vp.x1, vp.y1); else fit_view(); } break;
         case ACT_ZIN: if (loaded) zoom_center(1.25f); break;
         case ACT_ZOUT: if (loaded) zoom_center(0.8f); break;
         case ACT_THEME:
@@ -1182,7 +1234,7 @@ static void act(int id) {
 static Fng* find_fng(int id) { for (auto& f : fng) if (f.id == id) return &f; return nullptr; }
 static void gesture_update(bool start) {
     Fng* a = find_fng(gid[0]); Fng* b = find_fng(gid[1]);
-    if (!a || !b) return;
+    if (!a || !b || liveOn) return;
     edv::Pt c = {(a->x + b->x) / 2, (a->y + b->y) / 2};
     float d = std::sqrt((a->x - b->x) * (a->x - b->x) + (a->y - b->y) * (a->y - b->y));
     if (!start) {
@@ -1224,7 +1276,8 @@ static void touch_move(int id, float x, float y) {
     if (!f) return;
     float ox = f->x, oy = f->y;
     f->x = x; f->y = y;
-    if (f->role == R_PAN) {
+    if (f->role == R_PAN && liveOn) {}   // the live scene has a fixed fit (v1)
+    else if (f->role == R_PAN) {
         view.px += x - ox; view.py += y - oy;
         edv::clamp_pan(view, vp, GW, GH);
         apply_view();
@@ -1255,6 +1308,7 @@ static void toggle() {
         probeArmed = true;
     }
     if (A.setVisible && layer) A.setVisible(layer, open);
+    if (liveOn) { if (LH.hud) LH.hud(open); if (open && LH.fit) LH.fit(vp.x0, vp.y0, vp.x1, vp.y1); }
     blog("[ED] editor %s", open ? "opened" : "closed");
 }
 
@@ -1270,7 +1324,7 @@ static void build_ui(void* rootNode, float w, float h) {
         blog("[ED] TEXT AUTO-DISABLED (previous run crashed on first text). Delete 'no_text' in the editor folder to try again.");
     }
     if (!textOk) blog("[ED] text disabled (no_text file present)");
-    layer = rect(root, 0, 0, W, H, C_BG, 5);
+    layer = rect(root, 0, 0, W, H, {0, 0, 0, 0}, 5);   // transparent container: the viewport must be able to show the live scene
     A.setVisible(layer, false);
     compute_vp();
     // opaque side panels: the (zoomed) map is hidden under them, so it only shows in the middle
@@ -1330,6 +1384,13 @@ static void build_ui(void* rootNode, float w, float h) {
     load_extras();
     update_theme_ui();
     set_msg(texInfo, texKind);
+    {   // opaque backdrops of the two side panels (always) and of the viewport (hidden while the live scene shows through)
+        compute_vp();
+        void* lb = rect(layer, 0, 0, vp.x0, H, C_BG, 0);
+        void* rb2 = rect(layer, vp.x1, 0, W - vp.x1, H, C_BG, 0);
+        vpBg = rect(layer, vp.x0, 0, vp.x1 - vp.x0, H, C_BG, 0);
+        (void)lb; (void)rb2;
+    }
 }
 
 }  // namespace ed

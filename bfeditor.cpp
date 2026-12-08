@@ -250,6 +250,7 @@ static void live_poll(int tries) {   // runs on the cocos thread, once per frame
     int after = L.gmState(gm);
     g_liveMode = 2;
     g_liveGm = gm; g_liveGl = gl;
+    ed::live_ready();
     blog("[LIVE] FROZEN: gs=%p gm=%p gl=%p state %d -> %d, map %ux%u, tiletype %d, zoom %.3f", gs, gm, gl, before, after, L.gmW(gm), L.gmH(gm), L.gmTileType(gm), L.glZoom(gl));
 }
 
@@ -421,6 +422,27 @@ static void* live_watch(void*) {   // polls the command file twice a second; the
     return nullptr;
 }
 
+// the editor's view of the live scene (all of this runs on the cocos thread, like the editor itself)
+static void live_wire() {
+    ed::LH.active = []() { return g_liveMode.load() == 2 && g_liveGm && g_liveGl && L.ready; };
+    ed::LH.start = [](int level) { live::Cmd c; c.ok = true; c.level = level; c.flag = true; live_run(c); };
+    ed::LH.cell = [](int cx, int cy, int state, int item) {
+        if (g_liveMode.load() != 2 || !g_liveGm || !g_liveGl || !L.ready) return;
+        void* t = L.gmTileOrNull(g_liveGm, (unsigned)cx, (unsigned)cy);
+        if (!t) return;
+        if (state >= 0 && L.tState(t) != state) L.tSetState(t, state, true, false, -1);
+        if (item >= 0 && L.tItem(t) != item) { L.tSetItem(t, item, true); L.glRecreateItem(g_liveGl, (unsigned)cx, (unsigned)cy); }
+    };
+    ed::LH.touch = [](float x, float y, int& cx, int& cy) {
+        if (g_liveMode.load() != 2 || !g_liveGl || !L.ready) return false;
+        LiveApi::V2 r = L.glScreenToTile(g_liveGl, LiveApi::V2v(x, y));
+        cx = (int)std::floor(r.x + 0.01f); cy = (int)std::floor(r.y + 0.01f);
+        return true;
+    };
+    ed::LH.fit = [](float l, float b, float r, float t) { live::Cmd c; c.ok = c.camFit = true; c.fl = l; c.fb = b; c.fr = r; c.ft = t; live_fit(c); };
+    ed::LH.hud = [](bool hide) { live_hud(hide ? 3 : 0); };
+}
+
 // ---------- runs on the game's own (GL) thread ----------
 static void on_cocos_thread(void* h, void* dir) {
     ensure_files_dir();
@@ -435,6 +457,7 @@ static void on_cocos_thread(void* h, void* dir) {
     Color4B clear = {0, 0, 0, 0}, red = {255, 0, 0, 200};
     void* root = A.lcCreate(clear, 1.f, 1.f);
     if (!root) { blog("create failed"); return; }
+    live_wire();
     ed::build_ui(root, ws.w, ws.h);  // also decides where the red button goes (g_toggle)
     void* button = A.lcCreate(red, g_toggle.w, g_toggle.h);
     if (!button) { blog("create failed"); return; }
