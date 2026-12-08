@@ -4,6 +4,7 @@
 #include "bfed.h"
 #include "bfed_live.h"
 #include <atomic>
+#include <cmath>
 
 // ---------- startup self-tests (log only) ----------
 static void run_tests() {
@@ -163,6 +164,10 @@ struct LiveApi {
     void (*nSetPos)(void*, float, float);
     void (*nSetScale)(void*, float);
     struct V2 { float x, y; };
+    // cocos2d::Vec2 has a user-provided copy constructor, so the game takes it BY INVISIBLE REFERENCE when passed by value: this type copies that ABI
+    struct V2v { float x, y; V2v(float a, float b) : x(a), y(b) {} V2v(const V2v& o) : x(o.x), y(o.y) {} };
+    V2 (*glTileToScreen)(void*, V2v);
+    V2 (*glScreenToTile)(void*, V2v);
     V2 (*nToWorld)(void*, const V2&);
     std::string (*itemName)(int);
     void (*glSync)(void*, float);
@@ -223,7 +228,9 @@ static bool live_resolve(void* h) {
     L.nSetPos = (void (*)(void*, float, float))sym(h, "_ZN7cocos2d4Node11setPositionEff");
     L.nSetScale = (void (*)(void*, float))sym(h, "_ZN7cocos2d4Node8setScaleEf");
     L.nToWorld = (LiveApi::V2 (*)(void*, const LiveApi::V2&))sym(h, "_ZNK7cocos2d4Node19convertToWorldSpaceERKNS_4Vec2E");
-    L.ready = L.glMapRoot && L.nParent && L.nPosX && L.nPosY && L.nScX && L.nScY && L.nSetPos && L.nSetScale && L.nToWorld && L.glGetUI && L.uiFadeOut && L.uiFadeIn && L.nodeSetVisible && L.monName && L.itemName && L.tSetState && L.tSetStateInit && L.tSetItem && L.glRecreateItem && L.gmTileOrNull && L.tState && L.tItem && L.tMon && L.tTag && L.createCampaign && L.kaniInst && L.replaceScreen && L.gsInst && L.gsGetModel && L.gmGetLayer && L.glPause && L.gmState && L.gmW && L.gmH && L.gmTileType && L.glZoom && L.glSync;
+    L.glTileToScreen = (LiveApi::V2 (*)(void*, LiveApi::V2v))sym(h, "_ZN9GameLayer41convertTileCoordinatesToScreenCoordinatesEN7cocos2d4Vec2E");
+    L.glScreenToTile = (LiveApi::V2 (*)(void*, LiveApi::V2v))sym(h, "_ZN9GameLayer46convertScreenCoordinatesToWholeTileCoordinatesEN7cocos2d4Vec2E");
+    L.ready = L.glTileToScreen && L.glScreenToTile && L.glMapRoot && L.nParent && L.nPosX && L.nPosY && L.nScX && L.nScY && L.nSetPos && L.nSetScale && L.nToWorld && L.glGetUI && L.uiFadeOut && L.uiFadeIn && L.nodeSetVisible && L.monName && L.itemName && L.tSetState && L.tSetStateInit && L.tSetItem && L.glRecreateItem && L.gmTileOrNull && L.tState && L.tItem && L.tMon && L.tTag && L.createCampaign && L.kaniInst && L.replaceScreen && L.gsInst && L.gsGetModel && L.gmGetLayer && L.glPause && L.gmState && L.gmW && L.gmH && L.gmTileType && L.glZoom && L.glSync;
     return L.ready;
 }
 
@@ -319,6 +326,38 @@ static void live_cam(const live::Cmd& c) {
          c.camSet ? " SET" : "", root, L.nParent(root), L.nPosX(root), L.nPosY(root), L.nScX(root), L.nScY(root), o.x, o.y, px.x, px.y, py.x, py.y);
 }
 
+// the game's own conversions (they follow the current camera) + a fit of the whole grid into a rectangle
+static LiveApi::V2 live_tile_to_screen(float x, float y) { return L.glTileToScreen(g_liveGl, LiveApi::V2v(x, y)); }
+static void live_probe(const live::Cmd& c) {
+    if (g_liveMode.load() != 2 || !g_liveGl || !L.ready) { blog("[LIVE] probe: nothing frozen (start a level first)"); return; }
+    if (c.tilePos) { LiveApi::V2 r = live_tile_to_screen(c.fx, c.fy); blog("[LIVE] tilepos (%.1f,%.1f) -> screen (%.2f,%.2f)", c.fx, c.fy, r.x, r.y); }
+    else { LiveApi::V2 r = L.glScreenToTile(g_liveGl, LiveApi::V2v(c.fx, c.fy)); blog("[LIVE] touch screen (%.1f,%.1f) -> tile (%.2f,%.2f)", c.fx, c.fy, r.x, r.y); }
+}
+static void live_fit(const live::Cmd& c) {
+    if (g_liveMode.load() != 2 || !g_liveGl || !g_liveGm || !L.ready) { blog("[LIVE] camfit: nothing frozen (start a level first)"); return; }
+    void* root = L.glMapRoot(g_liveGl);
+    float gw = (float)L.gmW(g_liveGm), gh = (float)L.gmH(g_liveGm);
+    if (!root || gw < 2 || gh < 2 || gw > 200 || gh > 200) { blog("[LIVE] camfit: no map root or odd map size"); return; }
+    float target = std::min((c.fr - c.fl) / gw, (c.ft - c.fb) / gh), cx = (c.fl + c.fr) / 2, cy = (c.fb + c.ft) / 2;
+    for (int it = 0; it < 4; it++) {
+        LiveApi::V2 a = live_tile_to_screen(0, 0), b = live_tile_to_screen(gw - 1, gh - 1);
+        float ts = std::fabs(b.x - a.x) / (gw - 1);
+        if (ts < 0.01f) { blog("[LIVE] camfit: tile size is zero, abort"); return; }
+        L.nSetScale(root, L.nScX(root) * target / ts);
+        float px = L.nPosX(root), py = L.nPosY(root);
+        a = live_tile_to_screen(0, 0);
+        L.nSetPos(root, px + 10.f, py + 10.f);                       // measure how far one position unit moves the screen
+        LiveApi::V2 a2 = live_tile_to_screen(0, 0);
+        float kx = (a2.x - a.x) / 10.f, ky = (a2.y - a.y) / 10.f;
+        if (std::fabs(kx) < 0.01f || std::fabs(ky) < 0.01f) { L.nSetPos(root, px, py); blog("[LIVE] camfit: position does not move the map, abort"); return; }
+        b = live_tile_to_screen(gw - 1, gh - 1);
+        float mx = (a2.x + (b.x + (a2.x - a.x))) / 2, my = (a2.y + (b.y + (a2.y - a.y))) / 2;   // centre of the grid at the probed position
+        L.nSetPos(root, px + 10.f + (cx - mx) / kx, py + 10.f + (cy - my) / ky);
+    }
+    LiveApi::V2 a = live_tile_to_screen(0, 0), b = live_tile_to_screen(gw - 1, gh - 1);
+    blog("[LIVE] camfit done: tile (0,0)->(%.1f,%.1f) tile (%.0f,%.0f)->(%.1f,%.1f) scale %.4f pos (%.1f,%.1f) target tile size %.2f", a.x, a.y, gw - 1, gh - 1, b.x, b.y, L.nScX(root), L.nPosX(root), L.nPosY(root), target);
+}
+
 // names straight from the game: MonsterType 0..105 and the TileItem numbers that have a debug name
 static void live_names() {
     if (!live_resolve(g_liveH)) { blog("[LIVE] names: missing symbols"); return; }
@@ -331,11 +370,13 @@ static void live_names() {
 }
 
 static void live_run(const live::Cmd& c, int tries = 900) {   // runs on the cocos thread
-    bool needsFrozen = c.set || c.item || c.dump || c.itemAll || c.repl || c.hud || c.camGet || c.camSet;
+    bool needsFrozen = c.set || c.item || c.dump || c.itemAll || c.repl || c.hud || c.camGet || c.camSet || c.camFit || c.tilePos || c.touch;
     if (needsFrozen && g_liveMode.load() == 1 && tries > 0) {   // the level is still starting: try again next frame
         g_perform(g_liveSched, [c, tries]() { live_run(c, tries - 1); });
         return;
     }
+    if (c.camFit) { live_fit(c); return; }
+    if (c.tilePos || c.touch) { live_probe(c); return; }
     if (c.camGet || c.camSet) { live_cam(c); return; }
     if (c.names) { live_names(); return; }
     if (c.hud) { live_hud(c.v); return; }
@@ -373,7 +414,7 @@ static void* live_watch(void*) {   // polls the command file twice a second; the
         if (FILE* f = fopen(path.c_str(), "r")) { char b[64] = {0}; size_t n = fread(b, 1, sizeof(b) - 1, f); fclose(f); txt.assign(b, n); }
         remove(path.c_str());
         live::Cmd c = live::parse_cmd(txt);
-        blog("[LIVE] command file: '%s' -> %s", txt.substr(0, 20).c_str(), c.ok ? (c.off ? "off" : c.dump ? "dump" : (c.set || c.item) ? "set cell" : (c.itemAll || c.repl) ? "fill" : c.hud ? "hud" : c.names ? "names" : (c.camGet || c.camSet) ? "camera" : "start") : "unusable (use: <level 1-380> [0|1]  or  off)");
+        blog("[LIVE] command file: '%s' -> %s", txt.substr(0, 20).c_str(), c.ok ? (c.off ? "off" : c.dump ? "dump" : (c.set || c.item) ? "set cell" : (c.itemAll || c.repl) ? "fill" : c.hud ? "hud" : c.names ? "names" : (c.camGet || c.camSet || c.camFit || c.tilePos || c.touch) ? "camera" : "start") : "unusable (use: <level 1-380> [0|1]  or  off)");
         if (!c.ok || !g_perform || !g_liveSched) continue;
         g_perform(g_liveSched, [c]() { live_run(c); });
     }
