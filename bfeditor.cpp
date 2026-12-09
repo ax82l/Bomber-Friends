@@ -234,6 +234,7 @@ static bool live_resolve(void* h) {
     return L.ready;
 }
 
+static void live_calibrate();
 static void live_poll(int tries) {   // runs on the cocos thread, once per frame, until the new GameScreen has a model and a layer
     void* gs = L.gsInst(false);
     // GameScreen+620 is the GameLayer* (INFERRED by B): do not call getGameModel() before it is set
@@ -250,6 +251,7 @@ static void live_poll(int tries) {   // runs on the cocos thread, once per frame
     int after = L.gmState(gm);
     g_liveMode = 2;
     g_liveGm = gm; g_liveGl = gl;
+    live_calibrate();
     ed::live_ready();
     blog("[LIVE] FROZEN: gs=%p gm=%p gl=%p state %d -> %d, map %ux%u, tiletype %d, zoom %.3f", gs, gm, gl, before, after, L.gmW(gm), L.gmH(gm), L.gmTileType(gm), L.glZoom(gl));
 }
@@ -327,36 +329,70 @@ static void live_cam(const live::Cmd& c) {
          c.camSet ? " SET" : "", root, L.nParent(root), L.nPosX(root), L.nPosY(root), L.nScX(root), L.nScY(root), o.x, o.y, px.x, px.y, py.x, py.y);
 }
 
-// the game's own conversions (they follow the current camera) + a fit of the whole grid into a rectangle
-static LiveApi::V2 live_tile_to_screen(float x, float y) { return L.glTileToScreen(g_liveGl, LiveApi::V2v(x, y)); }
+// LIVE camera maths. FOUND ON DEVICE: the game's convertTileCoordinates* functions do NOT follow our changes of the map root node, so we do the maths ourselves.
+// Calibration (first frozen frame, camera untouched): game conversion + node probes -> where tile (0,0)'s centre sits in the map root's LOCAL space and the local tile spacing.
+struct LiveCal { bool ok = false; float x0 = 0, y0 = 0, dx = 100, dy = -100; };
+static LiveCal g_cal;
+static bool live_xf(void* root, LiveApi::V2& o, float& k) {   // node local -> world: origin and uniform scale (world units per local unit)
+    o = L.nToWorld(root, LiveApi::V2{0.f, 0.f});
+    LiveApi::V2 p = L.nToWorld(root, LiveApi::V2{100.f, 0.f});
+    k = (p.x - o.x) / 100.f;
+    return std::fabs(k) > 1e-4f;
+}
+static LiveApi::V2 live_tile_world(int c, int r) {   // world position of a tile centre with the CURRENT node transform
+    LiveApi::V2 o{0, 0}; float k = 1;
+    void* root = L.glMapRoot(g_liveGl);
+    if (!root || !live_xf(root, o, k)) return LiveApi::V2{0, 0};
+    return LiveApi::V2{o.x + k * (g_cal.x0 + c * g_cal.dx), o.y + k * (g_cal.y0 + r * g_cal.dy)};
+}
+static bool live_world_tile(float x, float y, int& c, int& r) {
+    LiveApi::V2 o{0, 0}; float k = 1;
+    void* root = g_liveGl ? L.glMapRoot(g_liveGl) : nullptr;
+    if (!root || !live_xf(root, o, k) || !g_cal.ok) return false;
+    c = (int)std::floor(((x - o.x) / k - g_cal.x0) / g_cal.dx + 0.5f);
+    r = (int)std::floor(((y - o.y) / k - g_cal.y0) / g_cal.dy + 0.5f);
+    return true;
+}
+static void live_calibrate() {
+    g_cal = LiveCal();
+    void* root = L.glMapRoot(g_liveGl);
+    LiveApi::V2 o{0, 0}; float k = 1;
+    float gw = (float)L.gmW(g_liveGm), gh = (float)L.gmH(g_liveGm);
+    if (!root || !live_xf(root, o, k)) { blog("[LIVE] cal: no map root transform"); return; }
+    LiveApi::V2 a = L.glTileToScreen(g_liveGl, LiveApi::V2v(0, 0)), bx = L.glTileToScreen(g_liveGl, LiveApi::V2v(1, 0)), by = L.glTileToScreen(g_liveGl, LiveApi::V2v(0, 1));
+    float dx = (bx.x - a.x) / k, dy = (by.y - a.y) / k;
+    bool sane = std::fabs(std::fabs(dx) - 100.f) < 4.f && std::fabs(std::fabs(dy) - 100.f) < 4.f && std::fabs(bx.y - a.y) < 1.f && std::fabs(by.x - a.x) < 1.f;
+    if (sane) { g_cal.x0 = (a.x - o.x) / k; g_cal.y0 = (a.y - o.y) / k; g_cal.dx = dx; g_cal.dy = dy; }
+    else { g_cal.dx = 100.f; g_cal.dy = -100.f; g_cal.x0 = 1427.f - 50.f * gw + 50.f; g_cal.y0 = 100.f * gh - 50.f; }   // FALLBACK from the level-1 screenshot (15x11): grid x 677..2177, y 0..1100 in local units
+    g_cal.ok = true;
+    blog("[LIVE] cal %s: game conv tile(0,0)=(%.1f,%.1f) (1,0)=(%.1f,%.1f) (0,1)=(%.1f,%.1f) k=%.4f -> local centre of tile (0,0) = (%.1f,%.1f) spacing (%.2f,%.2f)",
+         sane ? "from the game" : "FALLBACK", a.x, a.y, bx.x, bx.y, by.x, by.y, k, g_cal.x0, g_cal.y0, g_cal.dx, g_cal.dy);
+}
 static void live_probe(const live::Cmd& c) {
-    if (g_liveMode.load() != 2 || !g_liveGl || !L.ready) { blog("[LIVE] probe: nothing frozen (start a level first)"); return; }
-    if (c.tilePos) { LiveApi::V2 r = live_tile_to_screen(c.fx, c.fy); blog("[LIVE] tilepos (%.1f,%.1f) -> screen (%.2f,%.2f)", c.fx, c.fy, r.x, r.y); }
-    else { LiveApi::V2 r = L.glScreenToTile(g_liveGl, LiveApi::V2v(c.fx, c.fy)); blog("[LIVE] touch screen (%.1f,%.1f) -> tile (%.2f,%.2f)", c.fx, c.fy, r.x, r.y); }
+    if (g_liveMode.load() != 2 || !g_liveGl || !L.ready || !g_cal.ok) { blog("[LIVE] probe: nothing frozen (start a level first)"); return; }
+    if (c.tilePos) { LiveApi::V2 r = live_tile_world((int)c.fx, (int)c.fy); blog("[LIVE] tilepos (%d,%d) -> world (%.1f,%.1f)", (int)c.fx, (int)c.fy, r.x, r.y); }
+    else { int tc = -1, tr = -1; bool ok = live_world_tile(c.fx, c.fy, tc, tr); blog("[LIVE] touch world (%.1f,%.1f) -> tile (%d,%d) %s", c.fx, c.fy, tc, tr, ok ? "" : "FAILED"); }
 }
 static void live_fit(const live::Cmd& c) {
-    if (g_liveMode.load() != 2 || !g_liveGl || !g_liveGm || !L.ready) { blog("[LIVE] camfit: nothing frozen (start a level first)"); return; }
+    if (g_liveMode.load() != 2 || !g_liveGl || !g_liveGm || !L.ready || !g_cal.ok) { blog("[LIVE] camfit: nothing frozen (start a level first)"); return; }
     void* root = L.glMapRoot(g_liveGl);
     float gw = (float)L.gmW(g_liveGm), gh = (float)L.gmH(g_liveGm);
-    if (!root || gw < 2 || gh < 2 || gw > 200 || gh > 200) { blog("[LIVE] camfit: no map root or odd map size"); return; }
+    if (!root || gw < 1 || gh < 1 || gw > 200 || gh > 200) { blog("[LIVE] camfit: no map root or odd map size"); return; }
     float target = std::min((c.fr - c.fl) / gw, (c.ft - c.fb) / gh), cx = (c.fl + c.fr) / 2, cy = (c.fb + c.ft) / 2;
-    for (int it = 0; it < 4; it++) {
-        LiveApi::V2 a = live_tile_to_screen(0, 0), b = live_tile_to_screen(gw - 1, gh - 1);
-        float ts = std::fabs(b.x - a.x) / (gw - 1);
-        if (ts < 0.01f) { blog("[LIVE] camfit: tile size is zero, abort"); return; }
-        L.nSetScale(root, L.nScX(root) * target / ts);
-        float px = L.nPosX(root), py = L.nPosY(root);
-        a = live_tile_to_screen(0, 0);
-        L.nSetPos(root, px + 10.f, py + 10.f);                       // measure how far one position unit moves the screen
-        LiveApi::V2 a2 = live_tile_to_screen(0, 0);
-        float kx = (a2.x - a.x) / 10.f, ky = (a2.y - a.y) / 10.f;
-        if (std::fabs(kx) < 0.01f || std::fabs(ky) < 0.01f) { L.nSetPos(root, px, py); blog("[LIVE] camfit: position does not move the map, abort"); return; }
-        b = live_tile_to_screen(gw - 1, gh - 1);
-        float mx = (a2.x + (b.x + (a2.x - a.x))) / 2, my = (a2.y + (b.y + (a2.y - a.y))) / 2;   // centre of the grid at the probed position
-        L.nSetPos(root, px + 10.f + (cx - mx) / kx, py + 10.f + (cy - my) / ky);
+    LiveApi::V2 o{0, 0}; float k = 1;
+    if (!live_xf(root, o, k)) { blog("[LIVE] camfit: no transform"); return; }
+    float sc = L.nScX(root), pk = k / sc;                           // pk = the parent's scale (0.9 on the device)
+    float want = target / (std::fabs(g_cal.dx) * pk);                // node scale that makes one tile `target` world units wide
+    L.nSetScale(root, want);
+    float lcx = g_cal.x0 + (gw - 1) / 2.f * g_cal.dx, lcy = g_cal.y0 + (gh - 1) / 2.f * g_cal.dy;   // local centre of the grid
+    for (int it = 0; it < 3; it++) {
+        if (!live_xf(root, o, k)) return;
+        float wx = o.x + k * lcx, wy = o.y + k * lcy;                // where the grid centre is now
+        L.nSetPos(root, L.nPosX(root) + (cx - wx) / pk, L.nPosY(root) + (cy - wy) / pk);
     }
-    LiveApi::V2 a = live_tile_to_screen(0, 0), b = live_tile_to_screen(gw - 1, gh - 1);
-    blog("[LIVE] camfit done: tile (0,0)->(%.1f,%.1f) tile (%.0f,%.0f)->(%.1f,%.1f) scale %.4f pos (%.1f,%.1f) target tile size %.2f", a.x, a.y, gw - 1, gh - 1, b.x, b.y, L.nScX(root), L.nPosX(root), L.nPosY(root), target);
+    LiveApi::V2 a = live_tile_world(0, 0), b = live_tile_world((int)gw - 1, (int)gh - 1);
+    blog("[LIVE] camfit done: tile (0,0)->(%.1f,%.1f) tile (%d,%d)->(%.1f,%.1f) node scale %.4f pos (%.1f,%.1f) target tile %.2f, rect (%.0f,%.0f)-(%.0f,%.0f)",
+         a.x, a.y, (int)gw - 1, (int)gh - 1, b.x, b.y, L.nScX(root), L.nPosX(root), L.nPosY(root), target, c.fl, c.fb, c.fr, c.ft);
 }
 
 // names straight from the game: MonsterType 0..105 and the TileItem numbers that have a debug name
@@ -435,9 +471,7 @@ static void live_wire() {
     };
     ed::LH.touch = [](float x, float y, int& cx, int& cy) {
         if (g_liveMode.load() != 2 || !g_liveGl || !L.ready) return false;
-        LiveApi::V2 r = L.glScreenToTile(g_liveGl, LiveApi::V2v(x, y));
-        cx = (int)std::floor(r.x + 0.01f); cy = (int)std::floor(r.y + 0.01f);
-        return true;
+        return live_world_tile(x, y, cx, cy);
     };
     ed::LH.fit = [](float l, float b, float r, float t) { live::Cmd c; c.ok = c.camFit = true; c.fl = l; c.fb = b; c.fr = r; c.ft = t; live_fit(c); };
     ed::LH.hud = [](bool hide) { live_hud(hide ? 3 : 0); };
