@@ -89,6 +89,7 @@ struct LiveHooks {
     bool (*touch)(float x, float y, int& c, int& r) = nullptr;    // the game's own screen -> tile conversion
     void (*fit)(float l, float b, float r, float t) = nullptr;    // fit the whole grid into that screen rectangle
     void (*hud)(bool hide) = nullptr;                             // hide / show the game's HUD
+    bool (*play)(bool playing) = nullptr;                         // editor closed -> unfreeze and let the human PLAY the level; opened -> freeze again. false = the live scene is gone
 };
 static LiveHooks LH;
 static bool liveOn = false;               // the live scene replaces our own drawing of the grid
@@ -429,6 +430,7 @@ static void* make_icon(void* parent, const Def* d, float size, float cx, float c
 // background picture of the current theme, scaled to COVER the whole screen, under the map (and under the side panels)
 static void apply_bg() {
     kill(bgNode);
+    if (liveOn) return;   // the game's own scene is the background now
     const edt::Theme* t = cur_theme();
     if (!t || t->bg.empty() || !layer || !A.spriteCreate || !file_ok(t->bg)) return;
     void* sp = A.spriteCreate(t->bg);
@@ -936,6 +938,7 @@ static void live_ready() {   // called when the frozen game scene exists
     liveOn = true;
     if (A.setVisible && mapNode) A.setVisible(mapNode, false);
     if (A.setVisible && vpBg) A.setVisible(vpBg, false);
+    kill(bgNode);
     if (open) { if (LH.hud) LH.hud(true); if (LH.fit) LH.fit(vp.x0, vp.y0, vp.x1, vp.y1); }
     std::set<int> pending = liveEdited;
     for (int idx : pending) live_push(idx);
@@ -1308,7 +1311,13 @@ static void toggle() {
         probeArmed = true;
     }
     if (A.setVisible && layer) A.setVisible(layer, open);
-    if (liveOn) { if (LH.hud) LH.hud(open); if (open && LH.fit) LH.fit(vp.x0, vp.y0, vp.x1, vp.y1); }
+    if (liveOn && LH.play) {   // closing the editor = PLAY the edited level in the real scene; opening it = freeze again
+        if (!LH.play(!open)) {
+            liveOn = false; build_map(); apply_bg();
+            if (A.setVisible && vpBg) A.setVisible(vpBg, true);
+            set_msg("The live scene is gone (the game left the level). LOAD the level again.", 2);
+        } else if (open && LH.fit) LH.fit(vp.x0, vp.y0, vp.x1, vp.y1);
+    }
     blog("[ED] editor %s", open ? "opened" : "closed");
 }
 

@@ -136,6 +136,7 @@ struct LiveApi {
     void* (*gsGetModel)(void*);
     void* (*gmGetLayer)(void*);
     void (*glPause)(void*);
+    void (*glResume)(void*);
     int (*gmState)(void*);
     unsigned (*gmW)(void*);
     unsigned (*gmH)(void*);
@@ -198,6 +199,7 @@ static bool live_resolve(void* h) {
     L.gsGetModel = (void* (*)(void*))sym(h, "_ZN10GameScreen12getGameModelEv");
     L.gmGetLayer = (void* (*)(void*))sym(h, "_ZN9GameModel12getGameLayerEv");
     L.glPause = (void (*)(void*))sym(h, "_ZN9GameLayer9pauseGameEv");
+    L.glResume = (void (*)(void*))sym(h, "_ZN9GameLayer10resumeGameEv");
     L.gmState = (int (*)(void*))sym(h, "_ZN9GameModel12getGameStateEv");
     L.gmW = (unsigned (*)(void*))sym(h, "_ZN9GameModel11getMapWidthEv");
     L.gmH = (unsigned (*)(void*))sym(h, "_ZN9GameModel12getMapHeightEv");
@@ -230,7 +232,7 @@ static bool live_resolve(void* h) {
     L.nToWorld = (LiveApi::V2 (*)(void*, const LiveApi::V2&))sym(h, "_ZNK7cocos2d4Node19convertToWorldSpaceERKNS_4Vec2E");
     L.glTileToScreen = (LiveApi::V2 (*)(void*, LiveApi::V2v))sym(h, "_ZN9GameLayer41convertTileCoordinatesToScreenCoordinatesEN7cocos2d4Vec2E");
     L.glScreenToTile = (LiveApi::V2 (*)(void*, LiveApi::V2v))sym(h, "_ZN9GameLayer46convertScreenCoordinatesToWholeTileCoordinatesEN7cocos2d4Vec2E");
-    L.ready = L.glTileToScreen && L.glScreenToTile && L.glMapRoot && L.nParent && L.nPosX && L.nPosY && L.nScX && L.nScY && L.nSetPos && L.nSetScale && L.nToWorld && L.glGetUI && L.uiFadeOut && L.uiFadeIn && L.nodeSetVisible && L.monName && L.itemName && L.tSetState && L.tSetStateInit && L.tSetItem && L.glRecreateItem && L.gmTileOrNull && L.tState && L.tItem && L.tMon && L.tTag && L.createCampaign && L.kaniInst && L.replaceScreen && L.gsInst && L.gsGetModel && L.gmGetLayer && L.glPause && L.gmState && L.gmW && L.gmH && L.gmTileType && L.glZoom && L.glSync;
+    L.ready = L.glTileToScreen && L.glScreenToTile && L.glMapRoot && L.nParent && L.nPosX && L.nPosY && L.nScX && L.nScY && L.nSetPos && L.nSetScale && L.nToWorld && L.glGetUI && L.uiFadeOut && L.uiFadeIn && L.nodeSetVisible && L.monName && L.itemName && L.tSetState && L.tSetStateInit && L.tSetItem && L.glRecreateItem && L.gmTileOrNull && L.tState && L.tItem && L.tMon && L.tTag && L.createCampaign && L.kaniInst && L.replaceScreen && L.gsInst && L.gsGetModel && L.gmGetLayer && L.glPause && L.glResume && L.gmState && L.gmW && L.gmH && L.gmTileType && L.glZoom && L.glSync;
     return L.ready;
 }
 
@@ -333,6 +335,7 @@ static void live_cam(const live::Cmd& c) {
 // Calibration (first frozen frame, camera untouched): game conversion + node probes -> where tile (0,0)'s centre sits in the map root's LOCAL space and the local tile spacing.
 struct LiveCal { bool ok = false; float x0 = 0, y0 = 0, dx = 100, dy = -100; };
 static LiveCal g_cal;
+static float g_cam0x = 0, g_cam0y = 0, g_cam0s = 1;   // the game's own camera (node position and scale) at the first frozen frame
 static bool live_xf(void* root, LiveApi::V2& o, float& k) {   // node local -> world: origin and uniform scale (world units per local unit)
     o = L.nToWorld(root, LiveApi::V2{0.f, 0.f});
     LiveApi::V2 p = L.nToWorld(root, LiveApi::V2{100.f, 0.f});
@@ -356,6 +359,7 @@ static bool live_world_tile(float x, float y, int& c, int& r) {
 static void live_calibrate() {
     g_cal = LiveCal();
     void* root = L.glMapRoot(g_liveGl);
+    if (root) { g_cam0x = L.nPosX(root); g_cam0y = L.nPosY(root); g_cam0s = L.nScX(root); }
     LiveApi::V2 o{0, 0}; float k = 1;
     float gw = (float)L.gmW(g_liveGm), gh = (float)L.gmH(g_liveGm);
     if (!root || !live_xf(root, o, k)) { blog("[LIVE] cal: no map root transform"); return; }
@@ -475,6 +479,26 @@ static void live_wire() {
     };
     ed::LH.fit = [](float l, float b, float r, float t) { live::Cmd c; c.ok = c.camFit = true; c.fl = l; c.fb = b; c.fr = r; c.ft = t; live_fit(c); };
     ed::LH.hud = [](bool hide) { live_hud(hide ? 3 : 0); };
+    ed::LH.play = [](bool playing) -> bool {
+        if (!L.ready || !g_liveGl || !g_liveGm || !g_liveMode.load()) { if (g_liveMode.load() == 0 && !g_liveGl) return false; }
+        void* gs = L.gsInst(false);
+        void* glRaw = (gs && readable((char*)gs + 620)) ? *(void**)((char*)gs + 620) : nullptr;
+        if (!g_liveGl || glRaw != g_liveGl) { g_liveMode = 0; g_liveGl = nullptr; g_liveGm = nullptr; blog("[LIVE] the scene changed (gl %p now %p): live view lost", g_liveGl, glRaw); return false; }
+        void* root = L.glMapRoot(g_liveGl);
+        if (playing) {
+            if (root) { L.nSetScale(root, g_cam0s); L.nSetPos(root, g_cam0x, g_cam0y); }   // the game's own camera again
+            g_liveMode = 0;                                                                 // the stock GameLayer::update runs again
+            L.glResume(g_liveGl);
+            live_hud(0);
+            blog("[LIVE] PLAY: scene resumed (state %d)", L.gmState(g_liveGm));
+        } else {
+            g_liveMode = 2;
+            L.glPause(g_liveGl);
+            live_hud(3);
+            blog("[LIVE] EDIT: scene frozen again (state %d)", L.gmState(g_liveGm));
+        }
+        return true;
+    };
 }
 
 // ---------- runs on the game's own (GL) thread ----------
