@@ -13,11 +13,19 @@ inline std::string low(const std::string& s) { std::string o = s; for (auto& ch 
 inline bool block_state(const std::string& name, int& state, int& item) {
     struct E { const char* n; int s; int i; };
     static const E T[] = {
-        {"brickforced", 2, -1}, {"brickmaybe", 2, -1}, {"stone", 3, -1}, {"slimesource", 5, -1}, {"slime", 6, -1}, {"tynnyri", 7, -1},
-        {"box_undestructible", 8, -1}, {"iceblock_crackling", 9, -1}, {"merchantchest", 10, -1}, {"laava", 13, -1}, {"water", 23, -1},
-        {"cursedstatue_sp", 42, -1}, {"floorrune", 43, -1}, {"ice", 88, -1}, {"floorelevated", 89, -1}, {"ramp", 90, -1}, {"beehive_small", 91, -1},
-        {"key", 1, 101}, {"keybrick", 2, 101},                                  // editor pseudo-states resolved by the game: a key on the floor / a brick hiding a key
-        {"minkeypos", 1, -1}, {"playerstart1", 1, -1}};                          // markers: the cell itself is plain floor
+        {"brickforced", 2, -1}, {"stone", 3, -1}, {"slimesource", 5, -1}, {"slime", 6, -1}, {"tynnyri", 7, -1},
+        {"box_undestructible", 8, -1}, {"iceblock_crackling", 9, -1}, {"merchantchest", 10, -1}, {"laava", 13, -1}, {"piikit_alhaalla", 14, -1},
+        {"piikit_ylhaalla", 15, -1}, {"doorclosed", 16, -1}, {"dooropen", 17, -1}, {"luukku_kiinni", 21, -1}, {"luukku_auki", 22, -1},
+        {"water", 23, -1}, {"cursedstatue_sp", 42, -1}, {"floorrune", 43, -1}, {"magnet_up", 45, -1}, {"magnet_right", 46, -1},
+        {"magnet_side", 46, -1}, {"magnet_down", 47, -1}, {"magnet_left", 48, -1}, {"luukku_auki_plate", 59, -1}, {"luukku_kiinni_plate", 60, -1},
+        {"luukku_auki_new", 61, -1}, {"luukku_kiinni_new", 62, -1}, {"luukku_auki_purple", 63, -1}, {"luukku_kiinni_purple", 64, -1},
+        {"piikit_alhaalla_purple", 65, -1}, {"piikit_ylhaalla_purple", 66, -1}, {"piikit_alhaalla_plate", 67, -1}, {"piikit_ylhaalla_plate", 68, -1},
+        {"vipu1", 69, -1}, {"vipu2", 70, -1}, {"vipu3", 71, -1}, {"vipu4_break", 72, -1}, {"vipu5_break", 73, -1}, {"vipu6", 74, -1},
+        {"vipu7", 75, -1}, {"vipu8", 76, -1}, {"vipu_vasen_purple", 77, -1}, {"vipu_oikea_break_purple", 78, -1}, {"pressureplate_spikes", 79, -1},
+        {"pressureplate_purple", 80, -1}, {"pressureplate_trapdoor", 81, -1}, {"ice", 88, -1}, {"floorelevated", 89, -1}, {"ramp", 90, -1},
+        {"ramp2", 90, -1}, {"ramp3", 90, -1}, {"ramp4", 90, -1}, {"beehive_small", 91, -1},
+        {"brickmaybe", 2, -1}, {"key", 1, 101}, {"keybrick", 2, 101},   // editor pseudo-states resolved by the game: a maybe-brick (shown as brick), a key on the floor, a brick hiding a key
+        {"minkeypos", 1, -1}, {"playerstart1", 1, -1}};                    // markers: the cell itself is plain floor
     std::string n = low(name);
     for (const E& e : T) if (n == e.n) { state = e.s; item = e.i; return true; }
     return false;

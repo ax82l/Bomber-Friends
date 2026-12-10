@@ -89,6 +89,10 @@ struct LiveHooks {
     bool (*touch)(float x, float y, int& c, int& r) = nullptr;    // the game's own screen -> tile conversion
     void (*fit)(float l, float b, float r, float t) = nullptr;    // fit the whole grid into that screen rectangle
     void (*hud)(bool hide) = nullptr;                             // hide / show the game's HUD
+    void (*pan)(float dx, float dy) = nullptr;                    // move the live camera by a screen delta
+    void (*zoom)(float cx, float cy, float factor) = nullptr;     // zoom the live camera around a screen point
+    void (*monster)(int c, int r, const char* name) = nullptr;    // make the live cell hold exactly this monster ("" = none)
+    void (*tag)(int c, int r, int tag) = nullptr;                 // link tag of the live cell (-1 = none)
     bool (*play)(bool playing) = nullptr;                         // editor closed -> unfreeze and let the human PLAY the level; opened -> freeze again. false = the live scene is gone
 };
 static LiveHooks LH;
@@ -559,6 +563,7 @@ static void fit_view() {
 }
 static void zoom_center(float factor) {
     edv::Pt c = {(vp.x0 + vp.x1) / 2, (vp.y0 + vp.y1) / 2};
+    if (liveOn) { if (LH.zoom) LH.zoom(c.x, c.y, factor); return; }
     view = edv::pinch(view, c, 1.f, c, factor, zmin, zmax);
     edv::clamp_pan(view, vp, GW, GH);
     apply_view();
@@ -920,9 +925,12 @@ static void br_tap(int id) {
     set_msg(std::string(f.name) + ": " + std::to_string(f.count) + " levels (" + std::to_string(f.first) + " to " + std::to_string(f.last) + "). Number set to " + std::to_string(f.first) + " - press LOAD", 1);
 }
 // ---- editing (every change goes through here so undo/redo sees it) ----
-static void live_push(int idx) {   // an edited cell -> the live model (only edited cells: the game resolves e.g. brickmaybe by itself)
+static void live_push(int idx, int Lr) {   // an edited cell -> the live model (only edited cells: the game resolves e.g. brickmaybe by itself); Lr = edited layer, -1 = all
     liveEdited.insert(idx);
-    if (!liveOn || !LH.cell || !loaded) return;
+    if (!liveOn || !loaded) return;
+    if ((Lr == 2 || Lr < 0) && LH.monster) { std::string mb; if (data[2][idx]) if (const Def* d = def_for(data[2][idx])) mb = d->base; LH.monster(idx % GW, idx / GW, mb.c_str()); }
+    if ((Lr == 4 || Lr < 0) && LH.tag) { int tg = -1; if (data[4][idx]) if (const Def* d = def_for(data[4][idx])) { size_t k = d->base.find_first_of("0123456789"); if (k != std::string::npos) tg = atoi(d->base.c_str() + k); } LH.tag(idx % GW, idx / GW, tg); }
+    if (!LH.cell || Lr == 0 || Lr == 2 || Lr == 4) return;
     std::string tb, ib;
     if (data[1][idx]) if (const Def* d = def_for(data[1][idx])) tb = d->base;
     if (data[3][idx]) if (const Def* d = def_for(data[3][idx])) ib = d->base;
@@ -941,14 +949,14 @@ static void live_ready() {   // called when the frozen game scene exists
     kill(bgNode);
     if (open) { if (LH.hud) LH.hud(true); if (LH.fit) LH.fit(vp.x0, vp.y0, vp.x1, vp.y1); }
     std::set<int> pending = liveEdited;
-    for (int idx : pending) live_push(idx);
+    for (int idx : pending) live_push(idx, -1);
     set_msg("Live view ready: the level is the game's real scene", 0);
     blog("[ED] live view on (%d edited cells replayed)", (int)pending.size());
 }
 static void set_cell(int L, int idx, int v) {
     data[L][idx] = v;
     refresh_cell(L, idx);
-    live_push(idx);
+    live_push(idx, L);
 }
 static void rec_set(int L, int idx, int v) {
     if (data[L][idx] == v) return;
@@ -1237,9 +1245,14 @@ static void act(int id) {
 static Fng* find_fng(int id) { for (auto& f : fng) if (f.id == id) return &f; return nullptr; }
 static void gesture_update(bool start) {
     Fng* a = find_fng(gid[0]); Fng* b = find_fng(gid[1]);
-    if (!a || !b || liveOn) return;
+    if (!a || !b) return;
     edv::Pt c = {(a->x + b->x) / 2, (a->y + b->y) / 2};
     float d = std::sqrt((a->x - b->x) * (a->x - b->x) + (a->y - b->y) * (a->y - b->y));
+    if (liveOn) {
+        if (!start && gD > 1.f && d > 1.f) { if (LH.zoom) LH.zoom(c.x, c.y, d / gD); if (LH.pan) LH.pan(c.x - gC.x, c.y - gC.y); }
+        gC = c; gD = d;
+        return;
+    }
     if (!start) {
         view = edv::pinch(view, gC, gD, c, d, zmin, zmax);
         edv::clamp_pan(view, vp, GW, GH);
@@ -1279,7 +1292,7 @@ static void touch_move(int id, float x, float y) {
     if (!f) return;
     float ox = f->x, oy = f->y;
     f->x = x; f->y = y;
-    if (f->role == R_PAN && liveOn) {}   // the live scene has a fixed fit (v1)
+    if (f->role == R_PAN && liveOn) { if (LH.pan) LH.pan(x - ox, y - oy); }
     else if (f->role == R_PAN) {
         view.px += x - ox; view.py += y - oy;
         edv::clamp_pan(view, vp, GW, GH);

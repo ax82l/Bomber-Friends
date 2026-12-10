@@ -137,6 +137,15 @@ struct LiveApi {
     void* (*gmGetLayer)(void*);
     void (*glPause)(void*);
     void (*glResume)(void*);
+    void* (*gmSP)(void*);
+    void* (*spMonsters)(void*);
+    void (*spCreateMon)(void*, void*, void*, int, int);
+    void (*spRemoveMon)(void*, void*);
+    void* (*mcTile)(void*);
+    int (*mcType)(void*);
+    void (*mcNormalAnim)(void*);
+    bool (*monByName)(std::string, int&);
+    void (*tSetTag)(void*, int);
     int (*gmState)(void*);
     unsigned (*gmW)(void*);
     unsigned (*gmH)(void*);
@@ -199,6 +208,15 @@ static bool live_resolve(void* h) {
     L.gsGetModel = (void* (*)(void*))sym(h, "_ZN10GameScreen12getGameModelEv");
     L.gmGetLayer = (void* (*)(void*))sym(h, "_ZN9GameModel12getGameLayerEv");
     L.glPause = (void (*)(void*))sym(h, "_ZN9GameLayer9pauseGameEv");
+    L.gmSP = (void* (*)(void*))sym(h, "_ZN9GameModel15getSPControllerEv");
+    L.spMonsters = (void* (*)(void*))sym(h, "_ZNK20SingleplayController11getMonstersEv");
+    L.spCreateMon = (void (*)(void*, void*, void*, int, int))sym(h, "_ZN20SingleplayController23createMonsterToTileImplEP9GameLayerP9ModelTile11MonsterTypei");
+    L.spRemoveMon = (void (*)(void*, void*))sym(h, "_ZN20SingleplayController29removeMonsterFromListIfExistsEP11MonsterChar");
+    L.mcTile = (void* (*)(void*))sym(h, "_ZN11MonsterChar7getTileEv");
+    L.mcType = (int (*)(void*))sym(h, "_ZN11MonsterChar14getMonsterTypeEv");
+    L.mcNormalAnim = (void (*)(void*))sym(h, "_ZN11MonsterChar18setNormalAnimationEv");
+    L.monByName = (bool (*)(std::string, int&))sym(h, "_Z21tryToGetMonsterByNameNSt6__ndk112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEER11MonsterType");
+    L.tSetTag = (void (*)(void*, int))sym(h, "_ZN9ModelTile12setLinkedTagEi");
     L.glResume = (void (*)(void*))sym(h, "_ZN9GameLayer10resumeGameEv");
     L.gmState = (int (*)(void*))sym(h, "_ZN9GameModel12getGameStateEv");
     L.gmW = (unsigned (*)(void*))sym(h, "_ZN9GameModel11getMapWidthEv");
@@ -232,7 +250,7 @@ static bool live_resolve(void* h) {
     L.nToWorld = (LiveApi::V2 (*)(void*, const LiveApi::V2&))sym(h, "_ZNK7cocos2d4Node19convertToWorldSpaceERKNS_4Vec2E");
     L.glTileToScreen = (LiveApi::V2 (*)(void*, LiveApi::V2v))sym(h, "_ZN9GameLayer41convertTileCoordinatesToScreenCoordinatesEN7cocos2d4Vec2E");
     L.glScreenToTile = (LiveApi::V2 (*)(void*, LiveApi::V2v))sym(h, "_ZN9GameLayer46convertScreenCoordinatesToWholeTileCoordinatesEN7cocos2d4Vec2E");
-    L.ready = L.glTileToScreen && L.glScreenToTile && L.glMapRoot && L.nParent && L.nPosX && L.nPosY && L.nScX && L.nScY && L.nSetPos && L.nSetScale && L.nToWorld && L.glGetUI && L.uiFadeOut && L.uiFadeIn && L.nodeSetVisible && L.monName && L.itemName && L.tSetState && L.tSetStateInit && L.tSetItem && L.glRecreateItem && L.gmTileOrNull && L.tState && L.tItem && L.tMon && L.tTag && L.createCampaign && L.kaniInst && L.replaceScreen && L.gsInst && L.gsGetModel && L.gmGetLayer && L.glPause && L.glResume && L.gmState && L.gmW && L.gmH && L.gmTileType && L.glZoom && L.glSync;
+    L.ready = L.glTileToScreen && L.glScreenToTile && L.glMapRoot && L.nParent && L.nPosX && L.nPosY && L.nScX && L.nScY && L.nSetPos && L.nSetScale && L.nToWorld && L.glGetUI && L.uiFadeOut && L.uiFadeIn && L.nodeSetVisible && L.monName && L.itemName && L.tSetState && L.tSetStateInit && L.tSetItem && L.glRecreateItem && L.gmTileOrNull && L.tState && L.tItem && L.tMon && L.tTag && L.createCampaign && L.kaniInst && L.replaceScreen && L.gsInst && L.gsGetModel && L.gmGetLayer && L.glPause && L.glResume && L.gmSP && L.spMonsters && L.spCreateMon && L.spRemoveMon && L.mcTile && L.mcType && L.mcNormalAnim && L.monByName && L.tSetTag && L.gmState && L.gmW && L.gmH && L.gmTileType && L.glZoom && L.glSync;
     return L.ready;
 }
 
@@ -479,6 +497,60 @@ static void live_wire() {
     };
     ed::LH.fit = [](float l, float b, float r, float t) { live::Cmd c; c.ok = c.camFit = true; c.fl = l; c.fb = b; c.fr = r; c.ft = t; live_fit(c); };
     ed::LH.hud = [](bool hide) { live_hud(hide ? 3 : 0); };
+    ed::LH.tag = [](int cx, int cy, int tag) {
+        if (g_liveMode.load() != 2 || !g_liveGm || !L.ready) return;
+        if (void* t = L.gmTileOrNull(g_liveGm, (unsigned)cx, (unsigned)cy)) L.tSetTag(t, tag);
+    };
+    ed::LH.pan = [](float dx, float dy) {
+        void* root = (g_liveMode.load() == 2 && g_liveGl && L.ready) ? L.glMapRoot(g_liveGl) : nullptr;
+        LiveApi::V2 o{0, 0}; float k = 1;
+        if (!root || !live_xf(root, o, k)) return;
+        float pk = k / L.nScX(root);
+        L.nSetPos(root, L.nPosX(root) + dx / pk, L.nPosY(root) + dy / pk);
+    };
+    ed::LH.zoom = [](float cx, float cy, float f) {
+        void* root = (g_liveMode.load() == 2 && g_liveGl && L.ready) ? L.glMapRoot(g_liveGl) : nullptr;
+        LiveApi::V2 o{0, 0}; float k = 1;
+        if (!root || !g_cal.ok || !live_xf(root, o, k) || f < 0.2f || f > 5.f) return;
+        float tile = std::fabs(g_cal.dx) * k * f;                                   // tile size in world units after the zoom
+        if (tile < 15.f || tile > 500.f) return;
+        float lx = (cx - o.x) / k, ly = (cy - o.y) / k, pk = k / L.nScX(root);       // the local point under the fingers
+        L.nSetScale(root, L.nScX(root) * f);
+        live_xf(root, o, k);
+        L.nSetPos(root, L.nPosX(root) + (cx - (o.x + k * lx)) / pk, L.nPosY(root) + (cy - (o.y + k * ly)) / pk);
+    };
+    ed::LH.monster = [](int cx, int cy, const char* name) {
+        if (g_liveMode.load() != 2 || !g_liveGm || !g_liveGl || !L.ready) return;
+        void* tile = L.gmTileOrNull(g_liveGm, (unsigned)cx, (unsigned)cy);
+        void* sp = L.gmSP(g_liveGm);
+        if (!tile || !sp) return;
+        int want = -1;
+        if (name && *name) { if (!L.monByName(std::string(name), want) || want < 0) { blog("[LIVE] monster '%s' is not a game monster name: nothing spawned", name); return; } }
+        auto here = [&](std::vector<void*>& out) {   // monsters standing on this tile (the list is a libc++ std::list: end node at +0, first = end.next, value at node+8)
+            out.clear();
+            void* lp = L.spMonsters(sp);
+            if (!lp || !readable(lp)) return;
+            void* n = *(void**)((char*)lp + 4);
+            for (int i = 0; n && n != lp && i < 600 && readable(n); i++, n = *(void**)((char*)n + 4)) {
+                void* mc = *(void**)((char*)n + 8);
+                if (mc && readable(mc) && L.mcTile(mc) == tile) out.push_back(mc);
+            }
+        };
+        std::vector<void*> v; here(v);
+        bool kept = false;
+        for (void* mc : v) {
+            if (want >= 0 && !kept && L.mcType(mc) == want) { kept = true; continue; }
+            L.spRemoveMon(sp, mc);               // out of the game's list ...
+            L.nodeSetVisible(mc, false);         // ... and invisible (the node is never freed: nothing else can dangle)
+            blog("[LIVE] monster removed at (%d,%d)", cx, cy);
+        }
+        if (want >= 0 && !kept) {
+            L.spCreateMon(sp, g_liveGl, tile, want, -1);
+            here(v);
+            for (void* mc : v) if (L.mcType(mc) == want) L.mcNormalAnim(mc);
+            blog("[LIVE] monster '%s' (type %d) added at (%d,%d): %zu on that tile now", name, want, cx, cy, v.size());
+        }
+    };
     ed::LH.play = [](bool playing) -> bool {
         if (!L.ready || !g_liveGl || !g_liveGm || !g_liveMode.load()) { if (g_liveMode.load() == 0 && !g_liveGl) return false; }
         void* gs = L.gsInst(false);
