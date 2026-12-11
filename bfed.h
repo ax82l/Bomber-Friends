@@ -74,7 +74,7 @@ static float rxp = 0;             // left edge of the right panel (the tab colum
 static const char* TAB_SET[6] = {"bomber", "floor", "monsters", "powerups", "tags", "extra"};   // tab 5 = EXTRA: elements that level files do not define (bfed_extras.h)
 static const char* TAB_LBL[6] = {"BLOCK", "FLOOR", "MON", "ITEM", "TAG", "EXTRA"};
 static std::vector<int> palList;  // indices into `defs` shown in the current tab
-static bool palWorld = true;      // palette filter: true = only tiles used by the levels of the current group (+ everything in the open level), false = all
+static bool palWorld = false;     // palette filter, kept only for old code: the palette is ALWAYS complete (every tile, same order in every world); the WORLD filter is gone
 static std::vector<edxr::Extra> extras;   // EXTRA catalog (extras_catalog.json)
 static edxr::Status exStatus;             // which extras the human marked OK (works) / BAD (does not work); the rest is NEW
 static int exFilter = 0;                  // EXTRA tab view: 0 new (all kinds), 1 new blocks, 2 new monsters, 3 new items, 4 bad
@@ -619,7 +619,7 @@ static void update_tools_ui() {
     set_ind(ACT_RECT, tmode == 2 ? C_ON : C_DIM);
     set_ind(ACT_FILL, tmode == 3 ? C_ON : C_DIM);
     if (tab == 5) { set_ind(ACT_PALMODE, exFilter < 4 ? C_ON : C_DIM); set_label(ACT_PALMODE, EXF_LBL[exFilter]); }
-    else { set_ind(ACT_PALMODE, palWorld ? C_ON : C_DIM); set_label(ACT_PALMODE, palWorld ? "WORLD" : "ALL"); }
+    else { set_ind(ACT_PALMODE, C_ON); set_label(ACT_PALMODE, "ALL"); }
 }
 static void build_palette() {
     kill_all(palNodes);
@@ -641,6 +641,17 @@ static void build_palette() {
         for (size_t i = 0; i < extras.size(); i++)   // extras confirmed OK are official tiles now (shown with a green corner mark)
             if (edxr::state_of(exStatus, extras[i]) == 1 && extras[i].set == TAB_SET[tab] && def_index_of(extras[i].set, extras[i].name) < 0) palList.push_back(EX_BASE + (int)i);
     }
+    {   // the same order in every world: by name, numbers inside names in numeric order (tag2 before tag10)
+        auto key = [&](int e) {
+            std::string n = e >= EX_BASE ? extras[(size_t)(e - EX_BASE)].name : defs[(size_t)e].base, o;
+            for (size_t i = 0; i < n.size();) {
+                if (isdigit((unsigned char)n[i])) { size_t j = i; while (j < n.size() && isdigit((unsigned char)n[j])) j++; o += std::string(j - i < 6 ? 6 - (j - i) : 0, '0') + n.substr(i, j - i); i = j; }
+                else { o += (char)tolower((unsigned char)n[i]); i++; }
+            }
+            return o;
+        };
+        if (tab != 5) std::stable_sort(palList.begin(), palList.end(), [&](int a, int b) { return key(a) < key(b); });
+    }
     const int perPage = 12;
     int pages = (int)((palList.size() + perPage - 1) / perPage);
     if (pages < 1) pages = 1;
@@ -661,7 +672,7 @@ static void build_palette() {
             void* tx = make_icon(layer, &tmp, P * 0.86f, x + P / 2, y + P / 2, 11);
             if (tx) palNodes.push_back(tx);
             int st = edxr::state_of(exStatus, ex);
-            if (tab != 5 || st == 2) { void* mk = rect(layer, x + P - 16, y + P - 16, 14, 14, st == 2 ? Color4B{220, 50, 50, 255} : Color4B{60, 200, 90, 255}, 12); if (mk) palNodes.push_back(mk); }
+            if ((tab != 5 && !ex.std) || st == 2) { void* mk = rect(layer, x + P - 16, y + P - 16, 14, 14, st == 2 ? Color4B{220, 50, 50, 255} : Color4B{60, 200, 90, 255}, 12); if (mk) palNodes.push_back(mk); }
             palBtns.push_back({x, y, P, P, ACT_EX + (int)ei});
             continue;
         }
@@ -1206,11 +1217,7 @@ static void act(int id) {
                 set_msg(std::string("EXTRA view: ") + EXN[exFilter] + " (" + std::to_string(palList.size()) + ")", 0);
                 break;
             }
-            palWorld = !palWorld; page = 0;
-            build_palette(); update_tools_ui();
-            int total = 0; for (auto& d : defs) if (d.set == TAB_SET[tab]) total++;
-            set_msg(palWorld ? std::string("Palette: only the tiles used in ") + edl::FAM[famI].name + " (" + std::to_string(palList.size()) + " of " + std::to_string(total) + " " + TAB_LBL[tab] + ")"
-                             : std::string("Palette: every tile this level file defines (") + std::to_string(total) + " " + TAB_LBL[tab] + ")", 0);
+            set_msg("Palette: always the full list, same in every world", 0);
             break;
         }
         case ACT_PICK: set_tmode(1); break;

@@ -10,7 +10,7 @@
 
 namespace edxr {
 
-struct Extra { std::string set, name, path, group; int w = 0, h = 0; };   // set: bomber / monsters / powerups
+struct Extra { std::string set, name, path, group; int w = 0, h = 0; bool std = false; };   // std: a standard tile of the level format, always offered (works like an OK extra)   // set: bomber / monsters / powerups
 struct Status { std::set<std::string> ok, bad; };                         // keys are "set/name"; everything else is "new" (untested)
 
 inline std::string key_of(const Extra& x) { return x.set + "/" + x.name; }
@@ -33,6 +33,7 @@ inline bool parse_catalog(const std::string& text, std::vector<Extra>& out, std:
         if (J* g = e.find("group")) if (g->t == J::Str) x.group = g->s;
         if (J* w = e.find("w")) x.w = w->inum();
         if (J* h = e.find("h")) x.h = h->inum();
+        if (J* sd = e.find("std")) if (sd->t == J::Bool) x.std = sd->b;
         if (x.w < 1 || x.w > 1024) x.w = 64;
         if (x.h < 1 || x.h > 1024) x.h = 64;
         if (!seen.insert(key_of(x)).second) continue;
@@ -68,7 +69,7 @@ inline std::string dump_status(const Status& s) {
 }
 
 // 0 new, 1 ok (works: it becomes an official tile of its normal tab), 2 bad (does not work: to be checked)
-inline int state_of(const Status& s, const Extra& x) { std::string k = key_of(x); return s.ok.count(k) ? 1 : s.bad.count(k) ? 2 : 0; }
+inline int state_of(const Status& s, const Extra& x) { if (x.std) return 1; std::string k = key_of(x); return s.ok.count(k) ? 1 : s.bad.count(k) ? 2 : 0; }
 inline int cycle_state(Status& s, const Extra& x) {   // new -> ok -> bad -> new
     std::string k = key_of(x);
     int n = (state_of(s, x) + 1) % 3;
