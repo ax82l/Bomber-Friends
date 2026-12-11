@@ -24,6 +24,10 @@ inline bool block_state(const std::string& name, int& state, int& item) {
         {"vipu7", 75, -1}, {"vipu8", 76, -1}, {"vipu_vasen_purple", 77, -1}, {"vipu_oikea_break_purple", 78, -1}, {"pressureplate_spikes", 79, -1},
         {"pressureplate_purple", 80, -1}, {"pressureplate_trapdoor", 81, -1}, {"ice", 88, -1}, {"floorelevated", 89, -1}, {"ramp", 90, -1},
         {"ramp2", 90, -1}, {"ramp3", 90, -1}, {"ramp4", 90, -1}, {"beehive_small", 91, -1},
+        {"monsterportal", 18, -1}, {"beam_pylonshort", 82, -1}, {"beamtile_short", 82, -1}, {"beam_pylonlong", 83, -1}, {"beam_pyloncont1", 84, -1},   // B-L2 table (V); untested live
+        {"beam_powersource1", 85, -1}, {"tornikorkea", 86, -1}, {"tornimatala", 87, -1},
+        {"stormright", 92, -1}, {"stormleft", 93, -1}, {"stormdown", 94, -1}, {"stormup", 95, -1},
+        {"beamtile", 82, -1}, {"beam_powersource", 85, -1},   // editor names that are probably the same pieces (GUESS)
         {"brickmaybe", 2, -1}, {"key", 1, 101}, {"keybrick", 2, 101},   // editor pseudo-states resolved by the game: a maybe-brick (shown as brick), a key on the floor, a brick hiding a key
         {"minkeypos", 1, -1}, {"playerstart1", 1, -1}};                    // markers: the cell itself is plain floor
     std::string n = low(name);
