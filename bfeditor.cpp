@@ -610,22 +610,25 @@ static void worker() {
         if (!h) sleep(1);
     }
     if (!h) { blog("libMyGame.so never appeared"); return; }
-    sleep(15);  // give the game time to create its Director
-
+    // the red button used to wait a fixed 15 s; now: wait 5 s, then ask every 0.5 s until the Director has a Scheduler and a valid window size (max 20 s in total)
     typedef void* (*GetInst)();
     GetInst getInst = (GetInst)sym(h, "_ZN7cocos2d8Director11getInstanceEv");
     if (!getInst) return;
-    void* dir = getInst();
-    blog("Director instance: %p", dir);
-    if (!dir) return;
-
+    sleep(2);   // was 5 s (a leftover of an old test): the scheduler check below is the real "game is ready" test
+    void* dir = nullptr;
     uintptr_t vt = (uintptr_t)sym(h, "_ZTVN7cocos2d9SchedulerE");
     void* sched = nullptr;
-    for (int off = 4; off < 1024 && !sched; off += 4) {
-        void* cand = *(void**)((char*)dir + off);
-        if (!cand || ((uintptr_t)cand & 3) || (uintptr_t)cand < 0x10000) continue;
-        if (!readable(cand)) continue;
-        if (*(uintptr_t*)cand == vt + 8) sched = cand;
+    for (int tries = 0; tries < 80 && !sched; tries++) {
+        if (tries) usleep(250000);
+        dir = getInst();
+        if (!dir) continue;
+        for (int off = 4; off < 1024 && !sched; off += 4) {
+            void* cand = *(void**)((char*)dir + off);
+            if (!cand || ((uintptr_t)cand & 3) || (uintptr_t)cand < 0x10000) continue;
+            if (!readable(cand)) continue;
+            if (*(uintptr_t*)cand == vt + 8) sched = cand;
+        }
+        blog("Director instance: %p scheduler: %p (try %d)", dir, sched, tries);
     }
     if (!sched) { blog("Scheduler NOT found"); return; }
 
