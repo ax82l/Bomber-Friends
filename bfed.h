@@ -752,7 +752,7 @@ static std::string txt_to_json(const edx::TxtLevel& L) {
     std::string tiles;
     for (int c : codes) {
         gid[c] = id + 1;
-        bool tall = edx::alias(c)[0] != 0;   // stone / brick pictures are 64x89
+        bool tall = edx::tall(c);   // stone / brick / box pictures are 64x89
         tiles += std::string(id ? "," : "") + "{\"id\":" + std::to_string(id) + ",\"image\":\"../images/" + edx::base_of(c) + ".png\",\"imagewidth\":64,\"imageheight\":" + (tall ? "89" : "64") + "}";
         id++;
     }

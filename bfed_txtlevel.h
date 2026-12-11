@@ -101,10 +101,16 @@ inline std::string label_of(int code) {
     return std::string(1, (char)code);
 }
 // the tiles whose picture we know (evidence: '#' is 100% of the outer ring, 'o' is the most frequent non-floor cell); everything else is a labelled marker
+// the picture of these is 64x89 (a block with a top face); everything else is 64x64
+inline bool tall(int code) { return code == '#' || code == 'o' || code == 'O' || code == 'e' || code == 'E' || code == '@'; }
 inline const char* alias(int code) {
     switch (code) {
         case '#': return "stone";
         case 'o': case 'O': case 'e': case 'E': return "brickmaybe";
+        // B-L2 legend (char -> TileState) + tilestate_names.txt (state -> name); only the pictures that exist (VERIFIED names, picture choice INFERRED)
+        case '@': return "box_undestructible";  case 'B': return "tynnyri";          case 'D': return "doorclosed";   case 'd': return "dooropen";
+        case 'L': return "laava";               case 'P': return "piikit_ylhaalla";  case 'p': return "piikit_alhaalla";
+        case 'S': case 's': return "slime";     case 'T': return "luukku_auki";      case 't': return "luukku_kiinni"; case 'y': return "merchantchest";
         default: return "";
     }
 }
